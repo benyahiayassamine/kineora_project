@@ -1,4 +1,4 @@
-﻿import { useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import usePreferences from '../hooks/usePreferences.js';
 import kineoraLogo from '../assets/kineora-logo.png';
 import {
@@ -13,7 +13,103 @@ import {
   CalendarDays,
   FileText,
 } from 'lucide-react';
-import { currentDoctor, statsData } from '../data/mockData.js';
+import { currentDoctor } from '../data/mockData.js';
+
+const dayKeys = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+
+function localDateKey(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function readLocalJson(key, fallback) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) || 'null');
+    return value ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function getDashboardNotifications() {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const todayKey = localDateKey(today);
+  const tomorrow = new Date(today);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const tomorrowKey = localDateKey(tomorrow);
+  const monday = new Date(today);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const mondayKey = localDateKey(monday);
+  const storedAppointments = readLocalJson('kineora_appointments', null);
+  const appointments = Array.isArray(storedAppointments)
+    ? storedAppointments
+    : [
+        { id: 'APT-101', patientName: 'Yacine', date: todayKey, time: '09:30', statusKey: 'confirmed' },
+        { id: 'APT-102', patientName: 'Amira', date: todayKey, time: '11:00', statusKey: 'pending' },
+        { id: 'APT-103', patientName: 'Mohamed', date: tomorrowKey, time: '13:45', statusKey: 'confirmed' },
+      ];
+  const patients = readLocalJson('kineora-patients', []);
+  const exerciseLog = readLocalJson('kineora-exercise-completion', {});
+  const notices = [];
+
+  {
+    appointments.forEach((item) => {
+      if (!item.date || item.statusKey === 'completed') return;
+      if (item.date === todayKey) {
+        notices.push({
+          id: `appointment-${item.id}-${todayKey}`,
+          kind: item.statusKey === 'pending' ? 'needsConfirmation' : 'appointmentToday',
+          patientName: item.patientName,
+          detail: item.time,
+          page: 'appointments',
+        });
+      } else if (item.date === tomorrowKey) {
+        notices.push({
+          id: `appointment-${item.id}-${tomorrowKey}`,
+          kind: 'appointmentTomorrow',
+          patientName: item.patientName,
+          detail: item.time,
+          page: 'appointments',
+        });
+      } else if (item.date >= mondayKey && item.date < todayKey) {
+        notices.push({
+          id: `visit-${item.id}-incomplete`,
+          kind: 'visitIncomplete',
+          patientName: item.patientName,
+          detail: item.date,
+          page: 'appointments',
+        });
+      }
+    });
+  }
+
+  const todayDayKey = dayKeys[(today.getDay() + 6) % 7];
+  if (Array.isArray(patients)) {
+    patients.forEach((patient) => {
+      const exercises = Array.isArray(patient.exercises) ? patient.exercises : [];
+      const scheduled = exercises.filter((exercise) => typeof exercise === 'string' || !exercise.days || exercise.days.includes(todayDayKey));
+      if (!scheduled.length) return;
+      const completed = exerciseLog[patient.id]?.[todayKey] || {};
+      const remaining = scheduled.filter((exercise) => !completed[typeof exercise === 'string' ? exercise : exercise.id || exercise.name]).length;
+      if (remaining > 0) {
+        notices.push({
+          id: `exercise-${patient.id}-${todayKey}`,
+          kind: 'exerciseTracking',
+          patientName: patient.name,
+          detail: `${remaining}/${scheduled.length}`,
+          page: 'patients',
+        });
+      }
+    });
+  }
+
+  return notices;
+}
+
+function readNotificationIds() {
+  const ids = readLocalJson('kineora-read-notifications', []);
+  return Array.isArray(ids) ? ids : [];
+}
 
 export default function Topbar({
   onLogout,
@@ -22,6 +118,61 @@ export default function Topbar({
 }) {
   const { t, language } = usePreferences();
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notifications, setNotifications] = useState(getDashboardNotifications);
+  const [readIds, setReadIds] = useState(readNotificationIds);
+
+  useEffect(() => {
+    const refreshNotifications = () => {
+      setNotifications(getDashboardNotifications());
+      setReadIds(readNotificationIds());
+    };
+    const intervalId = window.setInterval(refreshNotifications, 30000);
+    window.addEventListener('storage', refreshNotifications);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('storage', refreshNotifications);
+    };
+  }, []);
+
+  const unreadCount = notifications.filter((item) => !readIds.includes(item.id)).length;
+
+  function saveReadIds(nextIds) {
+    setReadIds(nextIds);
+    try {
+      localStorage.setItem('kineora-read-notifications', JSON.stringify(nextIds));
+    } catch (error) {
+      console.error('Could not save notification state:', error);
+    }
+  }
+
+  function markNotificationRead(id) {
+    if (!readIds.includes(id)) saveReadIds([...readIds, id]);
+  }
+
+  function markAllNotificationsRead() {
+    saveReadIds([...new Set([...readIds, ...notifications.map((item) => item.id)])]);
+  }
+
+  function notificationTitle(item) {
+    const keys = {
+      needsConfirmation: 'notificationNeedsConfirmation',
+      appointmentToday: 'notificationToday',
+      appointmentTomorrow: 'notificationTomorrow',
+      visitIncomplete: 'notificationVisitIncomplete',
+      exerciseTracking: 'notificationExerciseTracking',
+    };
+    return t[keys[item.kind]];
+  }
+
+  function notificationDetail(item) {
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(item.detail || '')
+      ? new Date(`${item.detail}T12:00:00`).toLocaleDateString(
+          language === 'ar' ? 'ar-DZ' : language === 'fr' ? 'fr-FR' : 'en-GB',
+          { day: 'numeric', month: 'short' },
+        )
+      : item.detail;
+    return date;
+  }
 
   const labels = {
     en: { profile: 'Profile', settings: 'Settings', logout: 'Logout' },
@@ -125,19 +276,50 @@ export default function Topbar({
           <button
             className="topbar-notifications"
             type="button"
-            aria-label={t.notifications}
+            aria-label={`${t.notifications} (${unreadCount})`}
             aria-expanded={notificationsOpen}
             aria-haspopup="true"
-            onClick={() => setNotificationsOpen((open) => !open)}
+            onClick={() => {
+              setNotifications(getDashboardNotifications());
+              setNotificationsOpen((open) => !open);
+            }}
           >
             <Bell size={18} />
-            <span />
+            {unreadCount > 0 && <span>{unreadCount > 9 ? '9+' : unreadCount}</span>}
           </button>
           {notificationsOpen && (
             <section className="topbar-notification-panel" aria-label={t.notifications}>
-              <h2>{t.notifications}</h2>
-              <p>{t.alerts}: <strong>{statsData.alertsCount}</strong></p>
-              <p>{t.sessions}: <strong>{statsData.sessionsToday}</strong></p>
+              <header className="notification-panel-header">
+                <div><h2>{t.notifications}</h2><small>{unreadCount} {t.unreadNotifications}</small></div>
+                <button type="button" onClick={markAllNotificationsRead} disabled={!unreadCount}>{t.markAllRead}</button>
+              </header>
+              {notifications.length ? (
+                <div className="notification-list">
+                  {notifications.map((item) => {
+                    const isRead = readIds.includes(item.id);
+                    return (
+                      <button
+                        type="button"
+                        key={item.id}
+                        className={`notification-item ${isRead ? 'is-read' : 'is-unread'}`}
+                        onClick={() => {
+                          markNotificationRead(item.id);
+                          setNotificationsOpen(false);
+                          onNavigate(item.page);
+                        }}
+                      >
+                        <span className="notification-item-dot" />
+                        <span className="notification-item-copy">
+                          <strong>{notificationTitle(item)}</strong>
+                          <span><bdi className="sensitive-data">{item.patientName}</bdi> · {notificationDetail(item)}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="notification-empty">{t.noActiveNotifications}</p>
+              )}
             </section>
           )}
         </div>

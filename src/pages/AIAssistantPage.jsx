@@ -263,7 +263,7 @@ export default function AIAssistantPage() {
                 key={`${activeConversation.id}-${index}`}
                 className={`ai-assistant-message ${message.from}`}
               >
-                <p>
+                <p className="private-health-data">
                   {message.textKey ? t[message.textKey] : message.text}
                 </p>
               </article>

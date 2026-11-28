@@ -25,9 +25,33 @@ function getInitialTheme() {
   return false;
 }
 
+function getInitialPrivacyMode() {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    return window.localStorage.getItem('kineora_privacy_mode') === 'true';
+  }
+  return false;
+}
+
+function getInitialGuardianPrivacyMode() {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    return window.localStorage.getItem('kineora_hide_guardian_names') === 'true';
+  }
+  return false;
+}
+
+function getInitialHealthPrivacyMode() {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    return window.localStorage.getItem('kineora_hide_health_info') === 'true';
+  }
+  return false;
+}
+
 export function PreferencesProvider({ children }) {
   const [language, setLanguageState] = useState(getInitialLanguage);
   const [darkMode, setDarkModeState] = useState(getInitialTheme);
+  const [privacyMode, setPrivacyMode] = useState(getInitialPrivacyMode);
+  const [guardianPrivacyMode, setGuardianPrivacyMode] = useState(getInitialGuardianPrivacyMode);
+  const [healthPrivacyMode, setHealthPrivacyMode] = useState(getInitialHealthPrivacyMode);
 
   const dir = language === 'ar' ? 'rtl' : 'ltr';
 
@@ -67,6 +91,33 @@ export function PreferencesProvider({ children }) {
     }
   }, [darkMode]);
 
+  useEffect(() => {
+    document.documentElement.dataset.privacyMode = privacyMode ? 'true' : 'false';
+    try {
+      localStorage.setItem('kineora_privacy_mode', String(privacyMode));
+    } catch {
+      // Ignore restricted local storage.
+    }
+  }, [privacyMode]);
+
+  useEffect(() => {
+    document.documentElement.dataset.guardianPrivacyMode = guardianPrivacyMode ? 'true' : 'false';
+    try {
+      localStorage.setItem('kineora_hide_guardian_names', String(guardianPrivacyMode));
+    } catch {
+      // Ignore restricted local storage.
+    }
+  }, [guardianPrivacyMode]);
+
+  useEffect(() => {
+    document.documentElement.dataset.healthPrivacyMode = healthPrivacyMode ? 'true' : 'false';
+    try {
+      localStorage.setItem('kineora_hide_health_info', String(healthPrivacyMode));
+    } catch {
+      // Ignore restricted local storage.
+    }
+  }, [healthPrivacyMode]);
+
   // Helper de traduction unifié : supporte t.cle ET t('cle')
   const currentDict = translations[language] || translations.en;
   const t = useMemo(() => {
@@ -85,10 +136,16 @@ export function PreferencesProvider({ children }) {
     darkMode,
     setDarkMode,
     toggleDarkMode,
+    privacyMode,
+    setPrivacyMode,
+    guardianPrivacyMode,
+    setGuardianPrivacyMode,
+    healthPrivacyMode,
+    setHealthPrivacyMode,
     dir,
     t,
     translations: currentDict,
-  }), [language, setLanguage, darkMode, setDarkMode, toggleDarkMode, dir, t, currentDict]);
+  }), [language, setLanguage, darkMode, setDarkMode, toggleDarkMode, privacyMode, guardianPrivacyMode, healthPrivacyMode, dir, t, currentDict]);
 
   return (
     <PreferencesContext.Provider value={value}>

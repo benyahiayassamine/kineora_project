@@ -459,7 +459,7 @@ function ProfilePage() {
                       <strong>{appointment.time}</strong>
                     </div>
                     <div className="rich-profile-appointment-details">
-                      <strong>{appointment.patientName || t.patient}</strong>
+                      <strong className="sensitive-data">{appointment.patientName || t.patient}</strong>
                       <span>{t.appointment} · {appointment.id}</span>
                     </div>
                     <span className={`rich-profile-appointment-status ${appointment.statusKey || ''}`}>

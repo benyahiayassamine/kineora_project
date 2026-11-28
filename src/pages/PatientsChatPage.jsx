@@ -81,7 +81,7 @@ export default function PatientsChatPage() {
                 >
                   <span className="conversation-avatar">{patient.avatar}</span>
                   <span className="conversation-copy">
-                    <strong>{patient.name}</strong>
+                    <strong className="sensitive-data">{patient.name}</strong>
                     <small>{lastMessage ? (lastMessage.textKey ? t[lastMessage.textKey] : lastMessage.text) : t.startConversation}</small>
                   </span>
                   {patient.id === selectedPatientId && <span className="conversation-unread" />}
@@ -96,7 +96,7 @@ export default function PatientsChatPage() {
             <header className="chat-header">
               <span className="conversation-avatar">{selectedPatient.avatar}</span>
               <div>
-                <strong>{selectedPatient.name}</strong>
+                <strong className="sensitive-data">{selectedPatient.name}</strong>
                 <small>{selectedPatient.conditionKey ? t[selectedPatient.conditionKey] : ''}</small>
               </div>
               <span className="chat-condition">
@@ -107,7 +107,7 @@ export default function PatientsChatPage() {
             <div className="chat-messages" aria-live="polite">
               {(messages[selectedPatient.id] || []).map((message, index) => (
                 <article key={`${selectedPatient.id}-${index}`} className={`chat-message ${message.from}`}>
-                  <p>{message.textKey ? t[message.textKey] : message.text}</p>
+                  <p className="private-health-data">{message.textKey ? t[message.textKey] : message.text}</p>
                   <time>{message.time}</time>
                 </article>
               ))}

@@ -9,8 +9,6 @@ import PatientTipsPage from './PatientTipsPage.jsx';
 
 
 export default function PatientsPage() {
-  const [patientPlans, setPatientPlans] = useState({});
-
   const [patientTips, setPatientTips] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('kineora-patient-tips')) || [];
@@ -69,17 +67,12 @@ if (editingPatient) {
   return (
     <EditPlanPage
       patient={editingPatient}
-      initialExercises={
-        patientPlans[editingPatient.id] ||
-        editingPatient.exercises ||
-        []
-      }
+      initialExercises={editingPatient.exercises || []}
       onBack={() => setEditingPatient(null)}
-      onSave={(exercises) => {
-        setPatientPlans((plans) => ({
-          ...plans,
-          [editingPatient.id]: exercises,
-        }));
+      onSave={(plan) => {
+        setPatients((current) => current.map((patient) => (
+          patient.id === editingPatient.id ? { ...patient, ...plan } : patient
+        )));
         setEditingPatient(null);
       }}
     />
@@ -119,13 +112,13 @@ if (editingPatient) {
       <span className="patient-avatar">{patient.avatar}</span>
 
       <div>
-        <strong>{patient.name}</strong>
+        <strong className="sensitive-data">{patient.name}</strong>
         <small>
-          {t.patientLabel}: {patient.guardian}
+          {t.patientLabel}: <span className="guardian-sensitive-data">{patient.guardian}</span>
         </small>
       </div>
 
-      <span className="status">
+      <span className="status private-health-data">
         {patient.conditionKey
           ? t[patient.conditionKey]
           : patient.condition}
@@ -149,7 +142,7 @@ if (editingPatient) {
         type="button"
         onClick={() => setSelectedPatient(patient)}
       >
-        {t.viewDetails}
+        {t.weeklyPatientReport || t.viewDetails}
       </button>
 
       <button

@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { X } from 'lucide-react';
 import usePreferences from '../hooks/usePreferences.js';
 
+const planDays = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+const allPlanDays = [...planDays];
+
 const defaultExercises = [
   { name: '🏋️ Knee flexion', sets: '3', reps: '12', duration: '1' },
   { name: '🦵 Calf stretch', sets: '3', reps: '30s', duration: '1' },
@@ -16,8 +19,8 @@ function prepareExercises(items) {
   // يحوّل التمارين القديمة، إذا كانت محفوظة كنص، للشكل الجديد
   return items.map((item) =>
     typeof item === 'string'
-      ? { name: item, sets: '', reps: '', duration: '' }
-      : item
+      ? { name: item, sets: '', reps: '', duration: '', days: allPlanDays }
+      : { ...item, days: item.days || allPlanDays }
   );
 }
 
@@ -38,7 +41,10 @@ export default function EditPlanPage({
     sets: '',
     reps: '',
     duration: '',
+    days: allPlanDays,
   });
+  const [medication, setMedication] = useState(patient.medication || '');
+  const [medicationDosage, setMedicationDosage] = useState(patient.medicationDosage || '');
 
   function updateNewExercise(field, value) {
     setNewExercise((current) => ({ ...current, [field]: value }));
@@ -52,7 +58,7 @@ export default function EditPlanPage({
       { ...newExercise, name: newExercise.name.trim() },
     ]);
 
-    setNewExercise({ name: '', sets: '', reps: '', duration: '' });
+    setNewExercise({ name: '', sets: '', reps: '', duration: '', days: allPlanDays });
   }
 
   function removeExercise(indexToRemove) {
@@ -61,8 +67,28 @@ export default function EditPlanPage({
     );
   }
 
+  function toggleExerciseDay(exerciseIndex, day) {
+    setExercises((current) => current.map((exercise, index) => {
+      if (index !== exerciseIndex) return exercise;
+      const selectedDays = exercise.days || allPlanDays;
+      const days = selectedDays.includes(day)
+        ? selectedDays.filter((item) => item !== day)
+        : [...selectedDays, day];
+      return { ...exercise, days: planDays.filter((item) => days.includes(item)) };
+    }));
+  }
+
+  function toggleNewExerciseDay(day) {
+    setNewExercise((current) => {
+      const days = current.days.includes(day)
+        ? current.days.filter((item) => item !== day)
+        : [...current.days, day];
+      return { ...current, days: planDays.filter((item) => days.includes(item)) };
+    });
+  }
+
   function savePlan() {
-    onSave(exercises);
+    onSave({ exercises, medication: medication.trim(), medicationDosage: medicationDosage.trim() });
   }
 
   return (
@@ -73,12 +99,12 @@ export default function EditPlanPage({
 
           <div>
             <strong>
-              {patient.name} — {t.editPlan || 'Edit plan'}
+              <span className="sensitive-data">{patient.name}</span> — {t.editPlan || 'Edit plan'}
             </strong>
             <small>
               {patient.conditionKey
-                ? t[patient.conditionKey]
-                : patient.condition}
+              ? <span className="private-health-data">{t[patient.conditionKey]}</span>
+                : <span className="private-health-data">{patient.condition}</span>}
             </small>
           </div>
 
@@ -121,12 +147,25 @@ export default function EditPlanPage({
             <div className="edit-exercise-list">
               {exercises.map((exercise, index) => (
                 <div className="edit-exercise-row" key={`${exercise.name}-${index}`}>
-                  <span>
-                    {exercise.name}{' '}
-                    {exercise.sets && `${exercise.sets}×`}
-                    {exercise.reps}
-                    {exercise.duration && ` • ${exercise.duration} min`}
-                  </span>
+                  <div className="edit-exercise-details">
+                    <span>
+                      {exercise.name}{' '}
+                      {exercise.sets && `${exercise.sets}×`}
+                      {exercise.reps}
+                      {exercise.duration && ` • ${exercise.duration} min`}
+                    </span>
+                    <div className="plan-day-picker" aria-label={t.exerciseDays || 'Exercise days'}>
+                      {planDays.map((day) => (
+                        <button
+                          type="button"
+                          key={day}
+                          className={(exercise.days || allPlanDays).includes(day) ? 'selected' : ''}
+                          onClick={() => toggleExerciseDay(index, day)}
+                          aria-pressed={(exercise.days || allPlanDays).includes(day)}
+                        >{t[day]}</button>
+                      ))}
+                    </div>
+                  </div>
 
                   <button
                     type="button"
@@ -164,6 +203,18 @@ export default function EditPlanPage({
               />
             </div>
 
+            <div className="plan-day-picker plan-day-picker-new" aria-label={t.exerciseDays || 'Exercise days'}>
+              {planDays.map((day) => (
+                <button
+                  type="button"
+                  key={day}
+                  className={newExercise.days.includes(day) ? 'selected' : ''}
+                  onClick={() => toggleNewExerciseDay(day)}
+                  aria-pressed={newExercise.days.includes(day)}
+                >{t[day]}</button>
+              ))}
+            </div>
+
             <button
               className="add-exercise-button"
               type="button"
@@ -178,11 +229,14 @@ export default function EditPlanPage({
           <div className="edit-plan-placeholder">
             <label>{t.medicationLabel || t.medication || 'Medication'}</label>
             <input
-              defaultValue={patient.medication || ''}
+              value={medication}
+              onChange={(event) => setMedication(event.target.value)}
               placeholder={t.medicationName || 'Medication name'}
             />
             <label>{t.dosage || 'Dosage'}</label>
             <input
+              value={medicationDosage}
+              onChange={(event) => setMedicationDosage(event.target.value)}
               placeholder={t.dosageExample || 'Example: 500 mg, twice a day'}
             />
           </div>

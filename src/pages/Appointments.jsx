@@ -16,6 +16,13 @@ function getDateString(offset = 0) {
   return `${year}-${month}-${day}`;
 }
 
+function getWeekStartString() {
+  const date = new Date();
+  date.setHours(0, 0, 0, 0);
+  date.setDate(date.getDate() - ((date.getDay() + 6) % 7));
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
 function createInitialAppointments() {
   return [
     {
@@ -114,6 +121,13 @@ export default function Appointments() {
     [appointments, today]
   );
 
+  const previousThisWeekAppointments = useMemo(
+    () => appointments
+      .filter((item) => item.date >= getWeekStartString() && item.date < today)
+      .sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time)),
+    [appointments, today]
+  );
+
   function openAddModal() {
     setEditingId(null);
     setFormData({ ...emptyForm, date: getDateString() });
@@ -173,6 +187,12 @@ export default function Appointments() {
     );
   }
 
+  function completeAppointment(id) {
+    setAppointments((current) => current.map((item) => (
+      item.id === id ? { ...item, statusKey: 'completed' } : item
+    )));
+  }
+
   function deleteAppointment(id) {
     const confirmed = window.confirm(
       t.deleteAppointmentConfirm || 'Are you sure you want to delete this appointment?'
@@ -181,7 +201,7 @@ export default function Appointments() {
     setAppointments((current) => current.filter((item) => item.id !== id));
   }
 
-  function renderAppointment(item) {
+  function renderAppointment(item, canMarkComplete = false) {
     return (
       <article className="appointment-card" key={item.id}>
         <div className="appointment-date-tile">
@@ -190,7 +210,7 @@ export default function Appointments() {
         </div>
 
         <div className="appointment-card-info">
-          <h3><UserRound size={16} /> <bdi>{item.patientName}</bdi></h3>
+          <h3><UserRound size={16} /> <bdi className="sensitive-data">{item.patientName}</bdi></h3>
           <p>
             <Clock3 size={14} />
             <bdi>{item.time}</bdi>
@@ -204,6 +224,16 @@ export default function Appointments() {
         </span>
 
         <div className="appointment-card-actions">
+          {canMarkComplete && item.statusKey !== 'completed' && (
+            <button
+              type="button"
+              className="appointment-confirm-btn"
+              onClick={() => completeAppointment(item.id)}
+            >
+              <Check size={15} />
+              {t.markVisitCompleted}
+            </button>
+          )}
           {item.statusKey === 'pending' && (
             <button
               type="button"
@@ -260,12 +290,27 @@ export default function Appointments() {
 
         {todayAppointments.length > 0 ? (
           <div className="appointments-list">
-            {todayAppointments.map(renderAppointment)}
+            {todayAppointments.map((item) => renderAppointment(item, true))}
           </div>
         ) : (
           <p className="appointments-empty">{t.noAppointmentsToday || 'No appointments for today.'}</p>
         )}
       </section>
+
+      {previousThisWeekAppointments.length > 0 && (
+        <section className="appointments-section">
+          <div className="appointments-section-heading">
+            <div>
+              <span className="appointments-heading-mark" />
+              <h2>{t.previousThisWeek}</h2>
+            </div>
+            <span className="appointments-count">{previousThisWeekAppointments.length}</span>
+          </div>
+          <div className="appointments-list">
+            {previousThisWeekAppointments.map((item) => renderAppointment(item, true))}
+          </div>
+        </section>
+      )}
 
       <section className="appointments-section">
         <div className="appointments-section-heading">

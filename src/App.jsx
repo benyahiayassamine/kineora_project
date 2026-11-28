@@ -133,7 +133,7 @@ function Dashboard({ currentPage, onNavigate, onLogout }) {  const { t, language
                 <div className="appointment-info">
                   <strong className="appointment-person">
                     <UserRound size={14} />
-                    <bdi>{apt.patientName}</bdi>
+                    <bdi className="sensitive-data">{apt.patientName}</bdi>
                   </strong>
                   <small>
                     {apt.time} • {t[apt.typeKey]}
@@ -163,13 +163,13 @@ function Dashboard({ currentPage, onNavigate, onLogout }) {  const { t, language
                     <span className="patient-avatar">{patient.avatar}</span>
 
                     <div>
-                      <strong>{patient.name}</strong>
+                      <strong className="sensitive-data">{patient.name}</strong>
                       <small>
-                        {t.patientLabel}: {patient.guardian}
+                        {t.patientLabel}: <span className="guardian-sensitive-data">{patient.guardian}</span>
                       </small>
                     </div>
 
-                    <span className="status">{t[patient.conditionKey]}</span>
+                    <span className="status private-health-data">{t[patient.conditionKey]}</span>
                   </div>
 
                   <p>

@@ -64,7 +64,7 @@ export default function PatientTipsPage({ patient, onClose, onSend }) {
 
           <div>
             <h2 id="tips-title">
-              {patient.name} — {t.patientTipsTitle}
+            <span className="sensitive-data">{patient.name}</span> — {t.patientTipsTitle}
             </h2>
             <small>{condition}</small>
           </div>
