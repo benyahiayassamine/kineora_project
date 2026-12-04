@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import usePreferences from '../hooks/usePreferences.js';
+import { downloadPdf } from '../utils/downloadPdf.js';
 import {
   Accessibility,
   Check,
@@ -16,6 +17,88 @@ import {
 } from 'lucide-react';
 
 const A11Y_KEY = 'kineora-settings-accessibility';
+const FIELD_TRANSLATIONS = {
+  id: 'id', name: 'patientName', patientName: 'patientName', guardian: 'guardianLabel',
+  condition: 'conditionLabel', conditionKey: 'conditionLabel', progressPercent: 'progress',
+  adherencePercent: 'adherence', week: 'week', currentWeek: 'week', totalWeeks: 'totalWeeks',
+  height: 'heightCm', weight: 'weightKg', hereditaryDiseases: 'familyHereditaryHistory',
+  illnessHistory: 'illnessHistory', exams: 'examinations', status: 'examinationStatus',
+  statusKey: 'examinationStatus', typeKey: 'appointmentType', location: 'examLocation', date: 'date',
+  time: 'time', diagnoses: 'diagnoses', treatments: 'treatments', fractureDetails: 'fractureDetails',
+  fractureSurgery: 'fractureSurgery', fractureOtherCare: 'fractureOtherCare',
+  medication: 'medicationLabel', medicationDosage: 'dosage', dosage: 'dosage',
+  title: 'title', messages: 'messages', from: 'sender', text: 'message', textKey: 'message',
+  updatedAt: 'updatedAt', textScale: 'textSize', largeControls: 'largeControls', visibleFocus: 'visibleFocus',
+  specialty: 'specialty', email: 'email', phone: 'phoneNumber', hospital: 'hospital', address: 'address',
+  licenseNumber: 'licenseNumber', bio: 'bio', avatar: 'avatar',
+};
+
+function readableKey(key, common) {
+  const translationKey = FIELD_TRANSLATIONS[key];
+  if (translationKey && common[translationKey]) return common[translationKey];
+  if (common[key]) return common[key];
+  return key.replace(/([A-Z])/g, ' $1').replace(/[_-]+/g, ' ').replace(/^./, (letter) => letter.toUpperCase());
+}
+
+function formatLocalValue(value, common, labels, depth = 0, field = '') {
+  const indent = '  '.repeat(depth);
+  if (Array.isArray(value)) {
+    if (!value.length) return [`${indent}${labels.emptyData}`];
+    return value.flatMap((item, index) => {
+      if (item && typeof item === 'object') {
+        const heading = item.name || item.patientName || item.title || `${labels.record} ${index + 1}`;
+        return [`${indent}${heading}`, ...formatLocalValue(item, common, labels, depth + 1, field)];
+      }
+      return [`${indent}${labels.record} ${index + 1}: ${String(item)}`];
+    });
+  }
+  if (value && typeof value === 'object') {
+    return Object.entries(value).flatMap(([key, nested]) => {
+      const label = readableKey(key, common);
+      if (nested && typeof nested === 'object') {
+        return [`${indent}${label}:`, ...formatLocalValue(nested, common, labels, depth + 1, key)];
+      }
+      let display = nested == null || nested === '' ? '—' : String(nested);
+      if (typeof nested === 'boolean') display = nested ? labels.yes : labels.no;
+      if (typeof nested === 'string' && ['status', 'statusKey', 'typeKey', 'conditionKey', 'fractureSurgery', 'from'].includes(key)) {
+        display = (key === 'status' && nested === 'done' ? common.examDone : key === 'status' && nested === 'not-done' ? common.examNotDone : common[nested]) || (nested === 'yes' ? labels.yes : nested === 'no' ? labels.no : nested);
+      }
+      return [`${indent}${label}: ${display}`];
+    });
+  }
+  if (value == null || value === '') return [`${indent}${labels.emptyData}`];
+  return [`${indent}${readableKey(field, common)}: ${String(value)}`];
+}
+
+function classifyLocalKey(key, labels) {
+  const normalized = key.toLowerCase().replaceAll('_', '-');
+  if (normalized.includes('patients')) return ['patients', labels.patientsSection];
+  if (normalized.includes('appointment')) return ['appointments', labels.appointmentsSection];
+  if (normalized.includes('patient-tips')) return ['tips', labels.tipsSection];
+  if (normalized.includes('doctor-profile')) return ['doctor', labels.doctorSection];
+  if (normalized.includes('ai-conversations')) return ['assistant', labels.assistantSection];
+  if (normalized.includes('accessibility') || normalized.includes('privacy') || normalized.includes('guardian') || normalized.includes('health') || normalized.includes('theme') || normalized.includes('language')) return ['preferences', labels.preferencesSection];
+  return ['other', labels.otherSection];
+}
+
+function localKeyTitle(key, common, labels) {
+  const normalized = key.toLowerCase().replace(/^kineora[-_]?/, '').replaceAll('_', '-');
+  const translated = {
+    patients: labels.patientsSection,
+    appointments: labels.appointmentsSection,
+    'patient-tips': labels.tipsSection,
+    'doctor-profile': labels.doctorSection,
+    'ai-conversations': labels.assistantSection,
+    language: labels.languageSetting,
+    theme: labels.theme,
+    'privacy-mode': labels.privacyMode,
+    'hide-guardian-names': labels.maskGuardianNames,
+    'hide-health-info': labels.maskHealthInfo,
+    'settings-accessibility': labels.accessibility,
+    'read-notifications': labels.notifications,
+  }[normalized];
+  return translated || readableKey(normalized, common);
+}
 
 function loadAccessibility() {
   try {
@@ -36,7 +119,7 @@ function SettingSwitch({ checked, onChange, label, description }) {
 
 function SettingsPage() {
   const {
-    language, setLanguage, darkMode, toggleDarkMode,
+    language, setLanguage, darkMode, toggleDarkMode, t: common,
     privacyMode, setPrivacyMode, guardianPrivacyMode, setGuardianPrivacyMode,
     healthPrivacyMode, setHealthPrivacyMode,
   } = usePreferences();
@@ -81,14 +164,16 @@ function SettingsPage() {
       localDataDesc: 'This demo stores patient, appointment, and preference data in this browser. It is not sent to a clinic server.',
       maskNames: 'Hide patient names', maskNamesDesc: 'Blur patient names across the dashboard when someone may see your screen.',
       maskGuardianNames: 'Hide guardian names', maskGuardianNamesDesc: 'Blur parent and guardian names separately from patient names.',
-      maskHealthInfo: 'Hide medical information', maskHealthInfoDesc: 'Blur diagnoses, exercise plans, and medication details on screen.',
+      maskHealthInfo: 'Hide medical information', maskHealthInfoDesc: 'Blur diagnoses and medication details on screen.',
       privacyModeOn: 'Patient name privacy is on.', privacyModeOff: 'Patient names are visible.',
-      exportData: 'Export my local data', exported: 'Your data export has been downloaded.', exportFailed: 'Could not export browser data.',
+      exportData: 'Export my local data', exported: 'Your PDF backup has been downloaded.', exportFailed: 'Could not create the PDF backup.',
+      pdfTitle: 'KINEORA local data', patientsSection: 'Patients', appointmentsSection: 'Appointments', tipsSection: 'Patient tips', doctorSection: 'Doctor profile', assistantSection: 'Assistant conversations', preferencesSection: 'Preferences', otherSection: 'Other saved data', emptyData: 'No data saved', record: 'Record', yes: 'Yes', no: 'No',
+      privacyMode: 'Patient name privacy', notifications: 'Notifications',
       securityNote: 'Use this only on a trusted device. Signing out does not erase saved clinic data from this browser.',
       help: 'Help and answers', helpDesc: 'Quick guidance for the main KINEORA dashboard features.',
       faq: [
-        ['How do I update a patient plan?', 'Open Patients, choose a patient, then use Edit plan to update exercises, days, repetitions, and medication. Save the plan to keep the changes.'],
-        ['How is the weekly exercise report counted?', 'The report uses the days assigned to each exercise. Mark a planned exercise as done on the patient report; future days cannot be marked complete.'],
+        ['How do I update patient medication?', 'Open Patients, choose a patient, select Edit medication, then update the medication name or dosage and save.'],
+        ['What appears in the patient report?', 'The patient report shows progress, adherence, diagnosis, and the medication saved for that patient.'],
         ['Where is my data saved?', 'This demo saves its records in your browser storage on this device. Clearing browser data can remove those records, so export a copy first if you need one.'],
         ['How do I change the dashboard language?', 'Choose English, Français, or العربية in the Language section. Your selection applies across the dashboard.'],
       ],
@@ -110,14 +195,16 @@ function SettingsPage() {
       localDataDesc: 'Cette démo conserve les données des patients, rendez-vous et préférences dans ce navigateur. Elles ne sont pas envoyées à un serveur médical.',
       maskNames: 'Masquer les noms des patients', maskNamesDesc: 'Flouter les noms des patients dans le tableau de bord si quelqu’un peut voir votre écran.',
       maskGuardianNames: 'Masquer les noms des accompagnants', maskGuardianNamesDesc: 'Flouter séparément les noms des parents et accompagnants.',
-      maskHealthInfo: 'Masquer les informations médicales', maskHealthInfoDesc: 'Flouter les diagnostics, programmes d’exercices et médicaments à l’écran.',
+      maskHealthInfo: 'Masquer les informations médicales', maskHealthInfoDesc: 'Flouter les diagnostics et médicaments à l’écran.',
       privacyModeOn: 'La confidentialité des noms des patients est activée.', privacyModeOff: 'Les noms des patients sont visibles.',
-      exportData: 'Exporter mes données locales', exported: 'Le fichier de vos données a été téléchargé.', exportFailed: 'Impossible d’exporter les données du navigateur.',
+      exportData: 'Exporter mes données locales', exported: 'Votre sauvegarde PDF a été téléchargée.', exportFailed: 'Impossible de créer la sauvegarde PDF.',
+      pdfTitle: 'Données locales KINEORA', patientsSection: 'Patients', appointmentsSection: 'Rendez-vous', tipsSection: 'Conseils aux patients', doctorSection: 'Profil du médecin', assistantSection: 'Conversations avec l’assistant', preferencesSection: 'Préférences', otherSection: 'Autres données enregistrées', emptyData: 'Aucune donnée enregistrée', record: 'Fiche', yes: 'Oui', no: 'Non',
+      privacyMode: 'Confidentialité des noms', notifications: 'Notifications',
       securityNote: 'Utilisez cette application uniquement sur un appareil de confiance. La déconnexion ne supprime pas les données cliniques enregistrées dans ce navigateur.',
       help: 'Aide et réponses', helpDesc: 'Quelques conseils pour utiliser les principales fonctions de KINEORA.',
       faq: [
-        ['Comment modifier le programme d’un patient ?', 'Ouvrez Patients, choisissez un patient puis sélectionnez Modifier le programme pour ajuster les exercices, les jours, les répétitions et les médicaments. Enregistrez pour conserver les changements.'],
-        ['Comment le rapport hebdomadaire est-il calculé ?', 'Le rapport utilise les jours attribués à chaque exercice. Cochez un exercice effectué dans le rapport du patient ; les jours futurs ne peuvent pas être marqués comme terminés.'],
+        ['Comment modifier le médicament d’un patient ?', 'Ouvrez Patients, choisissez un patient puis sélectionnez Modifier le médicament pour changer le nom ou la posologie. Enregistrez pour conserver les modifications.'],
+        ['Que contient le rapport du patient ?', 'Le rapport du patient affiche sa progression, son adhésion, son diagnostic et les médicaments enregistrés.'],
         ['Où sont enregistrées mes données ?', 'Cette démo conserve les données dans le stockage du navigateur sur cet appareil. Effacer les données du navigateur peut les supprimer ; exportez une copie si nécessaire.'],
         ['Comment changer la langue ?', 'Choisissez English, Français ou العربية dans la section Langue. Le choix s’applique à tout le tableau de bord.'],
       ],
@@ -139,14 +226,16 @@ function SettingsPage() {
       localDataDesc: 'يحفظ هذا العرض التجريبي بيانات المرضى والمواعيد والتفضيلات في المتصفح، ولا يرسلها إلى خادم العيادة.',
       maskNames: 'إخفاء أسماء المرضى', maskNamesDesc: 'طمس أسماء المرضى في لوحة التحكم عندما يكون هناك من يستطيع رؤية الشاشة.',
       maskGuardianNames: 'إخفاء أسماء المرافقين', maskGuardianNamesDesc: 'طمس أسماء الأولياء والمرافقين بشكل مستقل عن أسماء المرضى.',
-      maskHealthInfo: 'إخفاء المعلومات الطبية', maskHealthInfoDesc: 'طمس التشخيصات وبرامج التمارين والأدوية على الشاشة.',
+      maskHealthInfo: 'إخفاء المعلومات الطبية', maskHealthInfoDesc: 'طمس التشخيصات والأدوية على الشاشة.',
       privacyModeOn: 'إخفاء أسماء المرضى مفعّل.', privacyModeOff: 'أسماء المرضى ظاهرة.',
-      exportData: 'تصدير بياناتي المحلية', exported: 'تم تنزيل نسخة من بياناتك.', exportFailed: 'تعذر تصدير بيانات المتصفح.',
+      exportData: 'تصدير بياناتي المحلية', exported: 'تم تنزيل النسخة الاحتياطية PDF.', exportFailed: 'تعذر إنشاء نسخة PDF.',
+      pdfTitle: 'بيانات KINEORA المحلية', patientsSection: 'المرضى', appointmentsSection: 'المواعيد', tipsSection: 'نصائح المرضى', doctorSection: 'ملف الطبيب', assistantSection: 'محادثات المساعد', preferencesSection: 'التفضيلات', otherSection: 'بيانات محفوظة أخرى', emptyData: 'لا توجد بيانات محفوظة', record: 'سجل', yes: 'نعم', no: 'لا',
+      privacyMode: 'خصوصية أسماء المرضى', notifications: 'الإشعارات',
       securityNote: 'استخدم التطبيق على جهاز موثوق. تسجيل الخروج لا يحذف بيانات العيادة المحفوظة في هذا المتصفح.',
       help: 'المساعدة والأسئلة', helpDesc: 'إرشادات سريعة لاستخدام أهم ميزات لوحة KINEORA.',
       faq: [
-        ['كيف أعدّل برنامج المريض؟', 'افتح صفحة المرضى واختر المريض ثم اختر تعديل البرنامج لتحديث التمارين وأيامها وتكراراتها والأدوية. احفظ البرنامج للاحتفاظ بالتغييرات.'],
-        ['كيف يُحسب التقرير الأسبوعي للتمارين؟', 'يعتمد التقرير على الأيام المحددة لكل تمرين. علّم التمرين كمكتمل في تقرير المريض، ولا يمكن تسجيل الأيام القادمة كمكتملة.'],
+        ['كيف أعدّل دواء المريض؟', 'افتح صفحة المرضى واختر المريض ثم اختر تعديل الدواء لتغيير اسمه أو جرعته، وبعدها احفظ التغييرات.'],
+        ['ما المعلومات الموجودة في تقرير المريض؟', 'يعرض التقرير تقدم المريض والتزامه وتشخيصه والدواء المسجل له.'],
         ['أين تُحفظ بياناتي؟', 'يحفظ هذا العرض التجريبي البيانات في مساحة المتصفح على هذا الجهاز. قد يؤدي مسح بيانات المتصفح إلى حذفها، لذا صدّر نسخة إذا احتجت إليها.'],
         ['كيف أغيّر لغة لوحة التحكم؟', 'اختر English أو Français أو العربية من قسم اللغة، وسيُطبّق الاختيار على لوحة التحكم.'],
       ],
@@ -161,23 +250,32 @@ function SettingsPage() {
     { code: 'ar', name: 'Arabic', native: 'العربية', short: 'AR' },
   ];
 
-  function exportLocalData() {
+  async function exportLocalData() {
     try {
-      const data = Object.fromEntries(
-        Object.keys(localStorage)
-          .filter((key) => key.toLowerCase().startsWith('kineora'))
-          .sort()
-          .map((key) => [key, localStorage.getItem(key)]),
-      );
-      const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), data }, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'kineora-local-data.json';
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setExportMessage('');
+      const grouped = new Map();
+      for (let index = 0; index < localStorage.length; index += 1) {
+        const key = localStorage.key(index);
+        if (!key || !key.toLowerCase().startsWith('kineora')) continue;
+        if (key === 'kineora-demo-users' || key === 'kineora-last-login-identifier' || key.includes('demo_activity_seeded')) continue;
+        const rawValue = localStorage.getItem(key);
+        let value = rawValue;
+        try {
+          value = JSON.parse(rawValue);
+        } catch { /* Keep plain-text preferences as-is. */ }
+        const [groupId, groupTitle] = classifyLocalKey(key, labels);
+        if (!grouped.has(groupId)) grouped.set(groupId, { title: groupTitle, lines: [] });
+        grouped.get(groupId).lines.push(`${localKeyTitle(key, common, labels)}:`, ...formatLocalValue(value, common, labels, 1, key));
+      }
+
+      const sections = [...grouped.values()];
+      if (!sections.length) sections.push({ title: labels.pdfTitle, lines: [labels.emptyData] });
+      await downloadPdf({
+        title: labels.pdfTitle,
+        filename: `kineora-local-data-${new Date().toISOString().slice(0, 10)}`,
+        language,
+        sections,
+      });
       setExportMessage(labels.exported);
     } catch (error) {
       console.error('Could not export local KINEORA data:', error);

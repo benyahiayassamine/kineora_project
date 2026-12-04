@@ -1,10 +1,88 @@
-import { Pencil, Lightbulb, Plus , Search  } from 'lucide-react';
+import { Dumbbell, Pencil, Lightbulb, Plus , Search  } from 'lucide-react';
 import usePreferences from '../hooks/usePreferences.js';
 import { useEffect, useState } from 'react';
 import PatientDetailsPage from './PatientDetailsPage.jsx';
+import EditPatientProfilePage from './EditPatientProfilePage.jsx';
 import EditPlanPage from './EditPlanPage.jsx';
 import AddPatientModal from './AddPatientModal.jsx';
 import PatientTipsPage from './PatientTipsPage.jsx';
+
+const sampleMedicalProfilePatient = {
+  id: 'demo-complete-medical-profile',
+  name: 'Nadia',
+  guardian: 'Samira',
+  conditionKey: 'wristFracture',
+  week: 2,
+  totalWeeks: 8,
+  progressPercent: 25,
+  avatar: '👩',
+  height: '164',
+  weight: '58',
+  hereditaryDiseases: 'No known hereditary diseases in the family.',
+  illnessHistory: 'Wrist pain and swelling after a fall. First evaluated on 12 May 2026.',
+  exams: [
+    { name: 'Wrist X-ray', status: 'done', location: 'City Medical Imaging Center' },
+    { name: 'Follow-up X-ray', status: 'not-done', location: '' },
+  ],
+  diagnoses: 'Distal radius fracture, left wrist.',
+  treatments: 'Wrist immobilization with a cast; follow-up appointment scheduled.',
+  fractureDetails: 'Left wrist fracture; non-displaced.',
+  fractureSurgery: 'no',
+  fractureOtherCare: 'Cast applied at the initial visit.',
+  medication: 'Paracetamol',
+  medicationDosage: 'As prescribed by the doctor',
+  exercises: [
+    { name: 'Knee flexion', sets: '3', reps: '12', duration: '1', days: ['mon', 'wed', 'fri'] },
+    { name: 'Calf stretch', sets: '3', reps: '30s', duration: '1', days: ['tue', 'thu', 'sat'] },
+  ],
+};
+
+const sampleMedicalProfiles = {
+  1: {
+    height: '142', weight: '36', hereditaryDiseases: 'No known hereditary diseases in the family.',
+    illnessHistory: 'Forearm pain after a fall during sports. Assessed at the clinic on 8 April 2026.',
+    exams: [{ name: 'Forearm X-ray', status: 'done', location: 'Central Imaging Clinic' }, { name: 'Follow-up X-ray', status: 'not-done', location: '' }],
+    diagnoses: 'Forearm fracture.', treatments: 'Arm splint and scheduled follow-up.',
+    fractureDetails: 'Right forearm fracture.', fractureSurgery: 'no', fractureOtherCare: 'Splint applied at the clinic.',
+    medication: 'Paracetamol', medicationDosage: 'As prescribed by the doctor',
+  },
+  2: {
+    height: '150', weight: '43', hereditaryDiseases: 'No known hereditary diseases in the family.',
+    illnessHistory: 'Shoulder pain after a fall. Evaluated at the emergency department on 2 May 2026.',
+    exams: [{ name: 'Clavicle X-ray', status: 'done', location: 'Northside Hospital' }, { name: 'Orthopedic follow-up', status: 'not-done', location: '' }],
+    diagnoses: 'Clavicle fracture.', treatments: 'Sling and follow-up with the orthopedic doctor.',
+    fractureDetails: 'Left clavicle fracture.', fractureSurgery: 'no', fractureOtherCare: 'Sling provided at the hospital.',
+    medication: 'Paracetamol', medicationDosage: 'As prescribed by the doctor',
+  },
+  3: {
+    height: '158', weight: '52', hereditaryDiseases: 'No known hereditary diseases in the family.',
+    illnessHistory: 'Hip pain after a fall at home. Assessed at the hospital on 16 March 2026.',
+    exams: [{ name: 'Pelvis X-ray', status: 'done', location: 'University Hospital Imaging Unit' }, { name: 'Follow-up scan', status: 'not-done', location: '' }],
+    diagnoses: 'Hip fracture.', treatments: 'Mobility support and regular orthopedic follow-up.',
+    fractureDetails: 'Right hip fracture.', fractureSurgery: 'yes', fractureOtherCare: 'Post-operative review is scheduled.',
+    medication: 'Paracetamol', medicationDosage: 'As prescribed by the doctor',
+  },
+  4: {
+    height: '171', weight: '69', hereditaryDiseases: 'No known hereditary diseases in the family.',
+    illnessHistory: 'Wrist pain following a fall. Initial consultation completed on 21 June 2026.',
+    exams: [{ name: 'Wrist X-ray', status: 'done', location: 'Downtown Imaging Center' }, { name: 'Control X-ray', status: 'not-done', location: '' }],
+    diagnoses: 'Wrist fracture.', treatments: 'Wrist brace and follow-up appointment.',
+    fractureDetails: 'Wrist fracture.', fractureSurgery: 'no', fractureOtherCare: 'Brace fitted during the initial visit.',
+    medication: 'Paracetamol', medicationDosage: 'As prescribed by the doctor',
+  },
+};
+
+function completeSampleProfiles(patientList) {
+  return patientList.map((patient) => {
+    const sampleProfile = sampleMedicalProfiles[patient.id];
+    if (!sampleProfile) return patient;
+    const completedPatient = { ...sampleProfile, ...patient };
+    Object.entries(sampleProfile).forEach(([key, value]) => {
+      if (patient[key] == null || patient[key] === '') completedPatient[key] = value;
+    });
+    return completedPatient;
+  });
+}
 
 
 
@@ -24,19 +102,23 @@ export default function PatientsPage() {
   const { t } = usePreferences();
   const [search, setSearch] = useState('');
   const [editingPatient, setEditingPatient] = useState(null);
+  const [editingPlanPatient, setEditingPlanPatient] = useState(null);
  const [patients, setPatients] = useState(() => {
   try {
     const savedPatients = localStorage.getItem('kineora-patients');
-
-
-    return savedPatients
-      ? JSON.parse(savedPatients)
+    const existingPatients = savedPatients ? JSON.parse(savedPatients) : null;
+    const initialPatients = Array.isArray(existingPatients) && existingPatients.length
+      ? existingPatients
       : [
           { id: 1, name: 'Yacine', guardian: 'Fatima', conditionKey: 'forearmFracture', week: 4, totalWeeks: 6, progressPercent: 66, avatar: '👦' },
           { id: 2, name: 'Amira', guardian: 'Karim', conditionKey: 'clavicleFracture', week: 3, totalWeeks: 8, progressPercent: 38, avatar: '👧' },
           { id: 3, name: 'Mohamed', guardian: 'Rachid', conditionKey: 'hipFracture', week: 2, totalWeeks: 12, progressPercent: 18, avatar: '👦' },
           { id: 4, name: 'Salim', guardian: 'Personal patient', conditionKey: 'wristFracture', week: 5, totalWeeks: 6, progressPercent: 84, avatar: '🧑' },
         ];
+    const completedProfiles = completeSampleProfiles(initialPatients);
+    return completedProfiles.some((patient) => patient.id === sampleMedicalProfilePatient.id)
+      ? completedProfiles
+      : [...completedProfiles, sampleMedicalProfilePatient];
   } catch {
     return [];
   }
@@ -65,15 +147,30 @@ const [showAddPatient, setShowAddPatient] = useState(false);
 
 if (editingPatient) {
   return (
-    <EditPlanPage
+    <EditPatientProfilePage
       patient={editingPatient}
-      initialExercises={editingPatient.exercises || []}
       onBack={() => setEditingPatient(null)}
-      onSave={(plan) => {
+      onSave={(medicationData) => {
         setPatients((current) => current.map((patient) => (
-          patient.id === editingPatient.id ? { ...patient, ...plan } : patient
+          patient.id === editingPatient.id ? { ...patient, ...medicationData } : patient
         )));
         setEditingPatient(null);
+      }}
+    />
+  );
+}
+
+if (editingPlanPatient) {
+  return (
+    <EditPlanPage
+      patient={editingPlanPatient}
+      initialExercises={editingPlanPatient.exercises || []}
+      onBack={() => setEditingPlanPatient(null)}
+      onSave={(planData) => {
+        setPatients((current) => current.map((patient) => (
+          patient.id === editingPlanPatient.id ? { ...patient, ...planData } : patient
+        )));
+        setEditingPlanPatient(null);
       }}
     />
   );
@@ -142,7 +239,7 @@ if (editingPatient) {
         type="button"
         onClick={() => setSelectedPatient(patient)}
       >
-        {t.weeklyPatientReport || t.viewDetails}
+        {t.viewDetails}
       </button>
 
       <button
@@ -152,6 +249,16 @@ if (editingPatient) {
         onClick={() => setEditingPatient(patient)}
       >
         <Pencil size={15} />
+      </button>
+
+      <button
+        className="icon-action"
+        type="button"
+        aria-label={t.editPlan || 'Edit exercise plan'}
+        title={t.editPlan || 'Edit exercise plan'}
+        onClick={() => setEditingPlanPatient(patient)}
+      >
+        <Dumbbell size={16} />
       </button>
 
       <button

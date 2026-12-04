@@ -4,6 +4,7 @@ import {
   Pencil, Trash2, X, CalendarClock
 } from 'lucide-react';
 import usePreferences from '../hooks/usePreferences.js';
+import { loadClinicAppointments } from '../utils/clinicAppointments.js';
 
 const STORAGE_KEY = 'kineora_appointments';
 
@@ -23,54 +24,8 @@ function getWeekStartString() {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-function createInitialAppointments() {
-  return [
-    {
-      id: 'APT-101',
-      patientName: 'Yacine',
-      date: getDateString(),
-      time: '09:30',
-      typeKey: 'checkup',
-      statusKey: 'confirmed',
-    },
-    {
-      id: 'APT-102',
-      patientName: 'Amira',
-      date: getDateString(),
-      time: '11:00',
-      typeKey: 'xray',
-      statusKey: 'pending',
-    },
-    {
-      id: 'APT-103',
-      patientName: 'Mohamed',
-      date: getDateString(1),
-      time: '13:45',
-      typeKey: 'teleconsultation',
-      statusKey: 'confirmed',
-    },
-    {
-      id: 'APT-104',
-      patientName: 'Sara',
-      date: getDateString(2),
-      time: '10:30',
-      typeKey: 'checkup',
-      statusKey: 'pending',
-    },
-  ];
-}
-
 function loadAppointments() {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      if (Array.isArray(parsed)) return parsed;
-    }
-  } catch (error) {
-    console.error('Could not load appointments:', error);
-  }
-  return createInitialAppointments();
+  return loadClinicAppointments();
 }
 
 function formatDate(dateString, language) {

@@ -8,8 +8,9 @@ import {
   UsersRound,
 } from 'lucide-react';
 import usePreferences from '../hooks/usePreferences.js';
+import { downloadPdf } from '../utils/downloadPdf.js';
+import { loadClinicAppointments } from '../utils/clinicAppointments.js';
 
-const STORAGE_KEY = 'kineora_appointments';
 const serviceKeys = ['checkup', 'xray', 'teleconsultation'];
 
 function toDateKey(date) {
@@ -27,15 +28,6 @@ function getWeekDates() {
   });
 }
 
-function loadAppointments() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-    return Array.isArray(saved) ? saved : [];
-  } catch {
-    return [];
-  }
-}
-
 function formatWeekRange(dates, language) {
   const locale = language === 'ar' ? 'ar-DZ' : language === 'fr' ? 'fr-FR' : 'en-GB';
   const format = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' });
@@ -44,7 +36,7 @@ function formatWeekRange(dates, language) {
 
 export default function ReportsPage() {
   const { t, language } = usePreferences();
-  const [appointments] = useState(loadAppointments);
+  const [appointments] = useState(loadClinicAppointments);
   const weekDates = useMemo(() => getWeekDates(), []);
   const weekStart = toDateKey(weekDates[0]);
   const weekEnd = toDateKey(weekDates[6]);
@@ -74,6 +66,22 @@ export default function ReportsPage() {
   });
   const maxDailyVisits = Math.max(1, ...dailyVisits.map((item) => item.count));
 
+  function exportClinicPdf() {
+    return downloadPdf({
+      title: t.weeklyClinicReport,
+      filename: 'kineora-weekly-clinic-report',
+      language,
+      sections: [
+        { title: t.clinicActivityReport, lines: [`${t.clinicReportPeriod || t.thisWeek}: ${formatWeekRange(weekDates, language)}`, `${t.patientsReceived}: ${uniquePatients.size}`, `${t.completedVisits}: ${completedVisits.length}`, `${t.appointmentsBooked}: ${weeklyAppointments.length}`] },
+        { title: t.weeklyVisits, lines: dailyVisits.map((item) => `${item.day}: ${item.count} ${t.visits}`) },
+        { title: t.servicesPerformed, lines: serviceCounts.map((service) => `${service.label}: ${service.count}`) },
+        { title: t.weeklyVisitLog, lines: completedVisits.length
+          ? completedVisits.map((visit) => `${new Intl.DateTimeFormat(language === 'ar' ? 'ar-DZ' : language === 'fr' ? 'fr-FR' : 'en-GB', { day: '2-digit', month: 'short' }).format(new Date(`${visit.date}T12:00:00`))} · ${visit.patientName} · ${t[visit.typeKey] || visit.typeKey} · ${visit.time}`)
+          : [t.noCompletedVisits] },
+      ],
+    });
+  }
+
   return (
     <section className="clinic-report-page">
       <header className="clinic-report-heading">
@@ -84,7 +92,7 @@ export default function ReportsPage() {
         </div>
         <div className="clinic-report-heading-actions">
           <span className="clinic-report-period">{formatWeekRange(weekDates, language)}</span>
-          <button type="button" className="clinic-report-export" onClick={() => window.print()}>
+          <button type="button" className="clinic-report-export" onClick={exportClinicPdf}>
             <Download size={16} /> {t.exportPdf}
           </button>
         </div>

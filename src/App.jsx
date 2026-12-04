@@ -32,6 +32,15 @@ import ProfilePage from './pages/ProfilePage.jsx';
 
 function Dashboard({ currentPage, onNavigate, onLogout }) {  const { t, language } = usePreferences();
   const [selectedPatient, setSelectedPatient] = useState(null);
+  let operationsCount = 0;
+  try {
+    const appointments = JSON.parse(localStorage.getItem('kineora_appointments') || '[]');
+    if (Array.isArray(appointments)) {
+      operationsCount = appointments.filter((appointment) => appointment.statusKey === 'completed').length;
+    }
+  } catch {
+    operationsCount = 0;
+  }
 
   return (
 <main id="home" className={`dashboard ${language === 'ar' ? 'rtl' : ''}`}>
@@ -100,8 +109,8 @@ function Dashboard({ currentPage, onNavigate, onLogout }) {  const { t, language
             <article className="stat-card">
               <span className="stat-icon"><HeartPulse /></span>
               <div>
-                <strong>{statsData.avgAdherence}</strong>
-                <small>{t.adherence}</small>
+                <strong>{operationsCount}</strong>
+                <small>{t.operationsCompleted}</small>
               </div>
             </article>
 
@@ -418,10 +427,8 @@ function Login({ onLogin }) {
           <div className="tagline">{t.tagline}</div>
         </header>
 
-        <form
-               className={`card sign-in-card auth-form-${mode}`}
-               onSubmit={handleSubmit}
-        >
+
+        <form className={`card sign-in-card auth-form-${mode}`} onSubmit={handleSubmit}>
           {mode === 'signup' && (
             <label className="input-wrap auth-field-name">
               <UserRound size={15} />
@@ -579,12 +586,11 @@ export default function App() {
     return <Login onLogin={() => setLoggedIn(true)} />;
   }
 
-return (
-  <Dashboard
-    currentPage={currentPage}
-    onNavigate={setCurrentPage}
-    onLogout={() => setLoggedIn(false)}
-  />
-);
-  
+  return (
+    <Dashboard
+      currentPage={currentPage}
+      onNavigate={setCurrentPage}
+      onLogout={() => setLoggedIn(false)}
+    />
+  );
 }

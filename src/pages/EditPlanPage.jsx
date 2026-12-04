@@ -45,6 +45,8 @@ export default function EditPlanPage({
   });
   const [medication, setMedication] = useState(patient.medication || '');
   const [medicationDosage, setMedicationDosage] = useState(patient.medicationDosage || '');
+  const [questions, setQuestions] = useState(() => patient.questions || []);
+  const [newQuestion, setNewQuestion] = useState({ text: '', frequency: 'daily' });
 
   function updateNewExercise(field, value) {
     setNewExercise((current) => ({ ...current, [field]: value }));
@@ -88,7 +90,14 @@ export default function EditPlanPage({
   }
 
   function savePlan() {
-    onSave({ exercises, medication: medication.trim(), medicationDosage: medicationDosage.trim() });
+    onSave({ exercises, medication: medication.trim(), medicationDosage: medicationDosage.trim(), questions });
+  }
+
+  function addQuestion() {
+    const text = newQuestion.text.trim();
+    if (!text) return;
+    setQuestions((current) => [...current, { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, text, frequency: newQuestion.frequency }]);
+    setNewQuestion((current) => ({ ...current, text: '' }));
   }
 
   return (
@@ -139,6 +148,13 @@ export default function EditPlanPage({
             onClick={() => setTab('versions')}
           >
             📁 {t.previousVersions || 'Previous versions'}
+          </button>
+          <button
+            type="button"
+            className={tab === 'questions' ? 'active' : ''}
+            onClick={() => setTab('questions')}
+          >
+            💬 {t.patientQuestions || 'Questions'}
           </button>
         </nav>
 
@@ -246,6 +262,32 @@ export default function EditPlanPage({
           <p className="edit-plan-placeholder">
             {t.noPreviousVersions || 'No previous versions yet.'}
           </p>
+        )}
+
+        {tab === 'questions' && (
+          <section className="patient-question-editor">
+            <p>{t.patientQuestionsHelp || 'Add check-in questions for this patient during the treatment.'}</p>
+            {questions.length ? (
+              <div className="patient-question-list">
+                {questions.map((question) => (
+                  <div className="patient-question-item" key={question.id}>
+                    <div><strong>{question.text}</strong><span>{question.frequency === 'weekly' ? t.weekly || 'Weekly' : t.daily || 'Daily'}</span></div>
+                    <button type="button" aria-label={t.removeQuestion || 'Remove question'} onClick={() => setQuestions((current) => current.filter((item) => item.id !== question.id))}><X size={15} /></button>
+                  </div>
+                ))}
+              </div>
+            ) : <p className="patient-report-empty">{t.noQuestions || 'No questions yet.'}</p>}
+            <label>{t.questionForPatient || 'Question for the patient'}
+              <textarea rows="3" value={newQuestion.text} onChange={(event) => setNewQuestion((current) => ({ ...current, text: event.target.value }))} placeholder={t.questionPlaceholder || 'For example: How was your pain today?'} />
+            </label>
+            <label>{t.frequency || 'Frequency'}
+              <select value={newQuestion.frequency} onChange={(event) => setNewQuestion((current) => ({ ...current, frequency: event.target.value }))}>
+                <option value="daily">{t.daily || 'Daily'}</option>
+                <option value="weekly">{t.weekly || 'Weekly'}</option>
+              </select>
+            </label>
+            <button className="add-exercise-button" type="button" onClick={addQuestion}>+ {t.addQuestion || 'Add question'}</button>
+          </section>
         )}
 
         <button

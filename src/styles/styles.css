@@ -160,7 +160,7 @@ button, input {
 }
 
 @media (max-width: 600px) {
-  .login-column.auth-signup {
+.login-column.auth-signup {
     width: min(100%, 460px);
   }
 
@@ -1608,7 +1608,7 @@ html[data-theme="dark"] .topbar-nav a:not(.active) {
 
 .patient-actions {
   display: grid;
-  grid-template-columns: 1fr 42px 42px;
+  grid-template-columns: minmax(0, 1fr) repeat(3, 42px);
   gap: 8px;
   margin-top: 12px;
 }
@@ -1744,7 +1744,7 @@ html[data-theme="dark"] .topbar-nav a:not(.active) {
 
 .patients-page .patient-actions {
   display: grid;
-  grid-template-columns: 1fr 36px 36px;
+  grid-template-columns: minmax(0, 1fr) repeat(3, 36px);
   gap: 7px;
   margin-top: 11px;
 }
@@ -2133,6 +2133,50 @@ html[data-theme="dark"] .topbar-nav a:not(.active) {
   .patient-report-exercise > span { text-align: start; }
 }
 
+
+.patient-medication-section {
+  margin-top: 20px;
+}
+
+.patient-medication-section h4 {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.patient-report-medication { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 10px 12px; border-radius: 11px; background: var(--surface2); color: var(--royal); }
+.patient-report-medication div { display: grid; gap: 3px; }
+.patient-report-medication strong { color: var(--text); font-size: 12px; }
+.patient-report-medication span { color: var(--muted); font-size: 11px; }
+
+.patient-profile-editor { display: grid; gap: 18px; }
+.patient-profile-form-section { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--border); }
+.patient-profile-form-section h3 { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--deep); font-size: 14px; }
+.patient-profile-form-section label { display: grid; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.patient-profile-form-section input,
+.patient-profile-form-section textarea,
+.patient-profile-form-section select { width: 100%; min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; color: var(--text); background: var(--surface); font: inherit; font-size: 13px; }
+.patient-profile-form-section textarea { resize: vertical; }
+.patient-profile-two-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.patient-profile-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.patient-profile-add-row { display: inline-flex; align-items: center; gap: 5px; padding: 7px 10px; border: 0; border-radius: 16px; color: var(--royal); background: var(--surface2); cursor: pointer; }
+.patient-exam-editor-row { display: grid; grid-template-columns: minmax(140px, 1.3fr) minmax(110px, .8fr) minmax(140px, 1fr) auto; align-items: end; gap: 9px; padding: 10px; border-radius: 12px; background: var(--surface2); }
+.patient-profile-remove-row { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 10px; color: #bd4656; background: var(--surface); cursor: pointer; }
+.patient-profile-read-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.patient-profile-read-grid > div, .patient-profile-read-block { display: grid; gap: 5px; padding: 11px 13px; border-radius: 11px; background: var(--surface2); }
+.patient-profile-read-grid span, .patient-profile-read-block strong { color: var(--muted); font-size: 11px; }
+.patient-profile-read-grid strong { color: var(--text); font-size: 13px; }
+.patient-profile-read-block p, .patient-profile-read-text, .patient-profile-empty { margin: 0; color: var(--text); font-size: 13px; line-height: 1.55; white-space: pre-wrap; }
+.patient-medical-profile-section { display: grid; gap: 9px; }
+.patient-medical-profile-section h4:not(:first-child) { margin-top: 8px; }
+@media (max-width: 640px) { .patient-exam-editor-row { grid-template-columns: 1fr 1fr auto; } .patient-exam-editor-row label:first-child { grid-column: 1 / -1; } }
+@media (max-width: 420px) { .patient-profile-two-columns, .patient-profile-read-grid { grid-template-columns: 1fr; } }
+
+@media (max-width: 560px) {
+  .patient-details-page { width: min(100% - 20px, 900px); }
+  .patient-details-card { padding: 16px; }
+}
+
 .export-pdf-button {
   width: 100%;
   margin-top: 20px;
@@ -2175,8 +2219,122 @@ html[data-theme="dark"] .topbar-nav a:not(.active) {
 }
 
 /* ==========================================
-   KINEORA - EDITPLAN PAGE
+   KINEORA - MEDICATION EDITOR
    ========================================== */
+
+.edit-medication-screen {
+  width: 100%;
+  min-height: calc(100vh - 90px);
+  padding: 28px;
+  background: transparent;
+}
+
+.edit-medication-card {
+  width: min(100%, 760px);
+  max-height: none;
+  overflow: visible;
+  margin: 0 auto;
+  padding: 28px;
+  border: 1px solid #e5e1ef;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(35, 45, 70, 0.1);
+}
+.edit-medication-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.edit-medication-heading > div {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+}
+
+.edit-medication-heading strong {
+  color: #252c40;
+  font-size: 15px;
+}
+
+.edit-medication-heading small {
+  color: #737b8e;
+  font-size: 12px;
+}
+
+.close-edit {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  color: #777e90;
+  background: #f0edf7;
+  cursor: pointer;
+}
+
+.edit-medication-fields input {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #e4deed;
+  border-radius: 11px;
+  outline: none;
+  color: #30364a;
+  background: #fff;
+  font: inherit;
+  font-size: 12px;
+}
+
+.edit-medication-fields input:focus {
+  border-color: #668bd2;
+  box-shadow: 0 0 0 3px rgba(102, 139, 210, 0.12);
+}
+
+.edit-medication-fields {
+  display: grid;
+  gap: 9px;
+  padding: 12px 0;
+  color: #5f6678;
+  font-size: 12px;
+}
+
+.medication-editor-heading { display: flex; align-items: center; gap: 8px; color: var(--royal); }
+.medication-editor-heading strong { color: var(--deep); font-size: 13px; }
+.medication-editor-actions { display: flex; gap: 10px; }
+.medication-editor-actions > button { flex: 1; margin-top: 10px; }
+.medication-editor-actions .save-plan-button { width: auto; }
+
+.save-plan-button {
+  width: 100%;
+  margin-top: 12px;
+  padding: 13px 16px;
+  border: 0;
+  border-radius: 24px;
+  color: #fff;
+  background: linear-gradient(110deg, #252e47, #467ac5);
+  box-shadow: 0 7px 15px rgba(54, 83, 142, 0.22);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.save-plan-button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 20px rgba(54, 83, 142, 0.3);
+}
+
+@media (max-width: 480px) {
+  .edit-medication-card {
+    padding: 16px;
+    border-radius: 18px;
+  }
+
+}
 
 .edit-plan-screen {
   width: 100%;
@@ -2235,6 +2393,7 @@ html[data-theme="dark"] .topbar-nav a:not(.active) {
 
 .edit-plan-tabs {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 5px;
   margin-bottom: 14px;
@@ -2244,7 +2403,7 @@ html[data-theme="dark"] .topbar-nav a:not(.active) {
 }
 
 .edit-plan-tabs button {
-  flex: 1;
+  flex: 1 1 calc(50% - 5px);
   padding: 10px 6px;
   border: 0;
   border-radius: 18px;
@@ -2341,6 +2500,24 @@ html[data-theme="dark"] .topbar-nav a:not(.active) {
   font-size: 12px;
 }
 
+.patient-question-editor { display: grid; gap: 12px; color: var(--muted); font-size: 12px; }
+.patient-question-editor > p { margin: 0; line-height: 1.5; }
+.patient-question-editor label { display: grid; gap: 7px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.patient-question-editor textarea,
+.patient-question-editor select,
+.patient-question-response textarea { width: 100%; min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; color: var(--text); background: var(--surface); font: inherit; font-size: 13px; }
+.patient-question-list, .patient-question-history { display: grid; gap: 8px; }
+.patient-question-item { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.patient-question-item > div:first-child { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+.patient-question-item strong { color: var(--text); font-size: 13px; line-height: 1.5; }
+.patient-question-item span { flex: 0 0 auto; padding: 4px 8px; border-radius: 12px; color: var(--royal); background: var(--surface2); font-size: 10px; }
+.patient-question-item > button { justify-self: end; display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 9px; color: #bd4656; background: var(--surface2); cursor: pointer; }
+.patient-checkin-date { margin: -5px 0 4px; color: var(--muted); font-size: 12px; }
+.patient-question-response { display: grid; gap: 8px; }
+.patient-question-response .patient-profile-add-row { justify-self: end; }
+.patient-question-saved-answer { margin: 0; padding: 10px 12px; border-radius: 10px; color: var(--text); background: var(--surface2); font-size: 13px; white-space: pre-wrap; }
+.patient-question-history .patient-profile-read-block strong { color: var(--royal); font-size: 12px; }
+
 .save-plan-button {
   width: 100%;
   margin-top: 12px;
@@ -2371,6 +2548,7 @@ html[data-theme="dark"] .topbar-nav a:not(.active) {
     font-size: 10px;
   }
 }
+
 
 /* ==========================================
    KINEORA - APPOINTMENTS PAGE
@@ -2964,14 +3142,140 @@ body.dark-mode .appointment-modal select {
 
 .add-patient-modal {
   display: grid;
-  gap: 8px;
-  width: min(100%, 340px);
-  max-height: 92vh;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 14px 18px;
+  width: min(100%, 860px);
+  max-height: 94vh;
   overflow-y: auto;
-  padding: 18px;
-  border-radius: 18px;
+  padding: clamp(20px, 3vw, 34px);
+  border-radius: 24px;
   background: #fff;
   box-shadow: 0 18px 48px rgba(31, 39, 60, 0.25);
+}
+
+.add-patient-modal > .add-patient-heading,
+.add-patient-modal > input:nth-of-type(3),
+.add-patient-modal > .add-patient-exams-section,
+.add-patient-modal > .save-plan-button {
+  grid-column: 1 / -1;
+}
+
+.add-patient-modal > input:not([type='checkbox']):not([type='range']) {
+  align-self: start;
+  padding: 12px 14px;
+  font-size: 14px;
+}
+
+.add-patient-modal > .avatar-label,
+.add-patient-modal > .avatar-options {
+  grid-column: 1;
+}
+
+.add-patient-modal > .progress-input-label,
+.add-patient-modal > .progress-range,
+.add-patient-modal > .week-inputs {
+  grid-column: 2;
+}
+
+.add-patient-modal > .patient-profile-form-section {
+  min-width: 0;
+  padding-top: 18px;
+}
+
+.add-patient-modal > .patient-profile-form-section h3 {
+  font-size: 15px;
+}
+
+.add-patient-modal .patient-profile-form-section label {
+  font-size: 13px;
+}
+
+.add-patient-modal .patient-profile-form-section input,
+.add-patient-modal .patient-profile-form-section textarea,
+.add-patient-modal .patient-profile-form-section select {
+  padding: 11px 12px;
+  font-size: 14px;
+}
+
+.add-patient-modal .patient-exam-editor-row {
+  grid-template-columns: minmax(160px, 1.3fr) minmax(140px, .8fr) minmax(180px, 1fr) auto;
+}
+
+.add-patient-modal .add-patient-heading strong {
+  font-size: 18px;
+}
+
+.add-patient-modal .add-patient-heading small {
+  font-size: 12px;
+}
+
+.add-patient-modal .avatar-options button {
+  width: 38px;
+  height: 38px;
+}
+
+.add-patient-modal .save-plan-button {
+  min-height: 48px;
+  margin-top: 8px;
+  font-size: 15px;
+}
+
+.auto-exercises-option {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #343b50;
+  font-size: 10px;
+}
+
+.add-patient-modal > .auto-exercises-option { grid-column: 2; }
+
+.auto-exercises-option input {
+  accent-color: #477bc9;
+}
+
+.add-patient-modal .save-plan-button {
+  margin-top: 3px;
+}
+
+
+@media (max-width: 720px) {
+  .add-patient-modal {
+    grid-template-columns: minmax(0, 1fr);
+    width: min(100%, 560px);
+    max-height: 94vh;
+    gap: 12px;
+    padding: 20px;
+  }
+
+  .add-patient-modal > .add-patient-heading,
+  .add-patient-modal > input:nth-of-type(3),
+  .add-patient-modal > .add-patient-exams-section,
+  .add-patient-modal > .save-plan-button,
+  .add-patient-modal > .avatar-label,
+  .add-patient-modal > .avatar-options,
+  .add-patient-modal > .progress-input-label,
+  .add-patient-modal > .progress-range,
+  .add-patient-modal > .week-inputs {
+    grid-column: 1;
+  }
+
+  .add-patient-modal > .auto-exercises-option { grid-column: 1; }
+
+  .add-patient-modal .patient-exam-editor-row {
+    grid-template-columns: 1fr 1fr auto;
+  }
+
+  .add-patient-modal .patient-exam-editor-row label:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 420px) {
+  .add-patient-overlay { padding: 8px; }
+  .add-patient-modal { padding: 16px; border-radius: 18px; }
+  .add-patient-modal .patient-profile-two-columns { grid-template-columns: 1fr; }
 }
 
 .add-patient-heading {
@@ -3013,13 +3317,13 @@ body.dark-mode .appointment-modal select {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  padding: 9px 11px;
+  padding: 12px 14px;
   border: 1px solid #e4deed;
   border-radius: 10px;
   outline: none;
   color: #30364a;
   font: inherit;
-  font-size: 11px;
+  font-size: 14px;
 }
 
 .add-patient-modal > input:focus {
@@ -3077,18 +3381,6 @@ body.dark-mode .appointment-modal select {
   border: 1px solid #e4deed;
   border-radius: 9px;
   color: #30364a;
-}
-
-.auto-exercises-option {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: #343b50;
-  font-size: 10px;
-}
-
-.auto-exercises-option input {
-  accent-color: #477bc9;
 }
 
 .add-patient-modal .save-plan-button {
@@ -6666,8 +6958,7 @@ html[dir="rtl"] .preferences-section-heading {
 .page .login-column {
   width: min(100%, 500px);
 }
-
-.page .login-column.auth-signup {
+.login-column.auth-signup {
   width: min(100%, 580px);
 }
 
@@ -6676,7 +6967,7 @@ html[dir="rtl"] .preferences-section-heading {
 }
 
 @media (max-width: 600px) {
-  .page .login-column.auth-signup {
+.login-column.auth-signup {
     width: min(100%, 480px);
   }
 }

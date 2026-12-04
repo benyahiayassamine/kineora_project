@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { currentDoctor } from '../data/mockData.js';
 
-const dayKeys = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+const exerciseDayKeys = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 
 function localDateKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -83,14 +83,18 @@ function getDashboardNotifications() {
     });
   }
 
-  const todayDayKey = dayKeys[(today.getDay() + 6) % 7];
+  const todayDayKey = exerciseDayKeys[(today.getDay() + 6) % 7];
   if (Array.isArray(patients)) {
     patients.forEach((patient) => {
       const exercises = Array.isArray(patient.exercises) ? patient.exercises : [];
-      const scheduled = exercises.filter((exercise) => typeof exercise === 'string' || !exercise.days || exercise.days.includes(todayDayKey));
+      const scheduled = exercises.filter((exercise) => (
+        typeof exercise === 'string' || !exercise.days || exercise.days.includes(todayDayKey)
+      ));
       if (!scheduled.length) return;
       const completed = exerciseLog[patient.id]?.[todayKey] || {};
-      const remaining = scheduled.filter((exercise) => !completed[typeof exercise === 'string' ? exercise : exercise.id || exercise.name]).length;
+      const remaining = scheduled.filter((exercise) => (
+        !completed[typeof exercise === 'string' ? exercise : exercise.id || exercise.name]
+      )).length;
       if (remaining > 0) {
         notices.push({
           id: `exercise-${patient.id}-${todayKey}`,

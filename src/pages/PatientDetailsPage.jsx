@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, Pill } from 'lucide-react';
 import usePreferences from '../hooks/usePreferences.js';
+import { downloadPdf } from '../utils/downloadPdf.js';
 
-const LOG_KEY = 'kineora-exercise-completion';
+const EXERCISE_LOG_KEY = 'kineora-exercise-completion';
+const QUESTION_LOG_KEY = 'kineora-patient-checkins';
 const dayKeys = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 
 function dateKey(date) {
@@ -16,9 +18,18 @@ function mondayFor(date) {
   return monday;
 }
 
-function readLog() {
+function readExerciseLog() {
   try {
-    const value = JSON.parse(localStorage.getItem(LOG_KEY) || '{}');
+    const value = JSON.parse(localStorage.getItem(EXERCISE_LOG_KEY) || '{}');
+    return value && typeof value === 'object' ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+function readQuestionLog() {
+  try {
+    const value = JSON.parse(localStorage.getItem(QUESTION_LOG_KEY) || '{}');
     return value && typeof value === 'object' ? value : {};
   } catch {
     return {};
@@ -41,10 +52,19 @@ export default function PatientDetailsPage({ patient, onBack }) {
   const progress = patient.progressPercent ?? patient.progress ?? 0;
   const week = patient.currentWeek ?? patient.week ?? 1;
   const totalWeeks = patient.totalWeeks ?? patient.total ?? 1;
-  const adherence = patient.adherencePercent ?? progress;
+  const medication = patient.medication?.trim();
   const exercises = normalizeExercises(patient.exercises);
   const [weekStart, setWeekStart] = useState(() => mondayFor(new Date()));
-  const [completionLog, setCompletionLog] = useState(readLog);
+  const [completionLog, setCompletionLog] = useState(readExerciseLog);
+  const [questionLog, setQuestionLog] = useState(readQuestionLog);
+  useEffect(() => {
+    const refreshTracking = (event) => {
+      if (!event.key || event.key === EXERCISE_LOG_KEY) setCompletionLog(readExerciseLog());
+      if (!event.key || event.key === QUESTION_LOG_KEY) setQuestionLog(readQuestionLog());
+    };
+    window.addEventListener('storage', refreshTracking);
+    return () => window.removeEventListener('storage', refreshTracking);
+  }, []);
   const weekDays = useMemo(() => Array.from({ length: 7 }, (_, index) => {
     const day = new Date(weekStart);
     day.setDate(weekStart.getDate() + index);
@@ -55,13 +75,34 @@ export default function PatientDetailsPage({ patient, onBack }) {
     exercises: exercises.filter((exercise) => (exercise.days || dayKeys).includes(dayKeys[(day.getDay() + 6) % 7])),
   }));
   const locale = language === 'ar' ? 'ar-DZ' : language === 'fr' ? 'fr-FR' : 'en-GB';
+  const rangeFormat = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' });
   const completedCount = exercisesByDay.reduce((total, entry) => {
-    const day = entry.day;
-    const dayLog = completionLog[patient.id]?.[dateKey(day)] || {};
+    const dayLog = completionLog[patient.id]?.[dateKey(entry.day)] || {};
     return total + entry.exercises.filter((exercise) => dayLog[exerciseTrackingKey(exercise)]).length;
   }, 0);
   const plannedCount = exercisesByDay.reduce((total, entry) => total + entry.exercises.length, 0);
   const completionPercent = plannedCount ? Math.round((completedCount / plannedCount) * 100) : 0;
+  const todayKey = dateKey(new Date());
+  const todayQuestions = patient.questions || [];
+  const todayAnswers = questionLog[patient.id]?.[todayKey] || {};
+  const viewedWeekStartKey = dateKey(weekDays[0]);
+  const viewedWeekEndKey = dateKey(weekDays[6]);
+  const currentTreatmentWeekStartKey = dateKey(mondayFor(new Date()));
+  const currentTreatmentWeekEnd = new Date(`${currentTreatmentWeekStartKey}T12:00:00`);
+  currentTreatmentWeekEnd.setDate(currentTreatmentWeekEnd.getDate() + 6);
+  const currentTreatmentWeekEndKey = dateKey(currentTreatmentWeekEnd);
+  const weekAnswers = Object.entries(questionLog[patient.id] || {})
+    .filter(([day]) => day >= viewedWeekStartKey && day <= viewedWeekEndKey)
+    .sort(([first], [second]) => first.localeCompare(second));
+  const currentTreatmentWeekAnswers = Object.entries(questionLog[patient.id] || {})
+    .filter(([day]) => day >= currentTreatmentWeekStartKey && day <= currentTreatmentWeekEndKey)
+    .sort(([first], [second]) => first.localeCompare(second));
+  const examLines = patient.exams?.length
+    ? patient.exams.map((exam) => `${exam.name}: ${exam.status === 'done' ? t.examDone || 'Done' : t.examNotDone || 'Not done'}${exam.status === 'done' && exam.location ? ` — ${exam.location}` : ''}`)
+    : [t.notProvided || 'Not provided'];
+  const surgeryStatus = patient.fractureSurgery === 'yes'
+    ? t.yes || 'Yes'
+    : patient.fractureSurgery === 'no' ? t.no || 'No' : t.notSpecified || 'Not specified';
 
   function moveWeek(offset) {
     setWeekStart((current) => {
@@ -78,12 +119,9 @@ export default function PatientDetailsPage({ patient, onBack }) {
       const dayLog = patientLog[key] || {};
       const updatedDay = { ...dayLog, [exerciseKey]: !dayLog[exerciseKey] };
       if (!updatedDay[exerciseKey]) delete updatedDay[exerciseKey];
-      const updated = {
-        ...current,
-        [patient.id]: { ...patientLog, [key]: updatedDay },
-      };
+      const updated = { ...current, [patient.id]: { ...patientLog, [key]: updatedDay } };
       try {
-        localStorage.setItem(LOG_KEY, JSON.stringify(updated));
+        localStorage.setItem(EXERCISE_LOG_KEY, JSON.stringify(updated));
       } catch (error) {
         console.error('Could not save exercise tracking:', error);
       }
@@ -91,8 +129,26 @@ export default function PatientDetailsPage({ patient, onBack }) {
     });
   }
 
-  const rangeFormat = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' });
-  const medication = patient.medication?.trim();
+  function exportPatientPdf() {
+    return downloadPdf({
+      title: t.patientProfile || 'Patient medical profile',
+      filename: `kineora-patient-${String(patient.name || 'profile').replace(/[^\p{L}\p{N}-]+/gu, '-')}`,
+      language,
+      sections: [
+        { title: t.patientName || 'Patient name', lines: [patient.name, `${t.guardianLabel || 'Guardian'}: ${patient.guardian || '—'}`, `${t.conditionLabel || 'Condition'}: ${patient.conditionKey ? t[patient.conditionKey] || patient.conditionKey : patient.condition || '—'}`] },
+        { title: t.patientMeasurements || 'Measurements', lines: [`${t.heightCm || 'Height (cm)'}: ${patient.height || t.notProvided || 'Not provided'}`, `${t.weightKg || 'Weight (kg)'}: ${patient.weight || t.notProvided || 'Not provided'}`, `${t.week || 'Week'}: ${week} ${t.of || 'of'} ${totalWeeks}`, `${t.progress || 'Progress'}: ${progress}%`] },
+        { title: t.dailyProgram || 'Daily program', lines: exercises.length ? exercises.map((exercise) => `${exercise.name} · ${exercise.sets ? `${exercise.sets} ${t.sets || 'sets'} · ` : ''}${exercise.reps || t.noRepetitionInfo || 'No repetition details'}${exercise.duration ? ` · ${exercise.duration} ${t.durationMin || 'min'}` : ''} · ${(exercise.days || dayKeys).map((day) => t[day]).join(', ')}`) : [t.noExercisesInPlan || 'No exercises have been added to this patient’s plan yet.'] },
+        { title: t.exerciseTracking || 'Exercise tracking', lines: [`${t.exercisesCompleted || 'Exercises completed'}: ${completedCount}/${plannedCount}`, `${t.weeklyCompletion || 'Weekly completion'}: ${completionPercent}%`] },
+        { title: t.patientAnswers || 'Patient check-in answers', lines: weekAnswers.length ? weekAnswers.flatMap(([day, answers]) => [day, ...Object.values(answers).map((item) => `${item.question}: ${item.answer}`)]) : [t.noAnswers || 'No answers for this week.'] },
+        { title: t.medicalHistory || 'Medical history', lines: [`${t.familyHereditaryHistory || 'Hereditary diseases in the family'}: ${patient.hereditaryDiseases || t.notProvided || 'Not provided'}`, `${t.illnessHistory || 'History of the illness'}: ${patient.illnessHistory || t.notProvided || 'Not provided'}`] },
+        { title: t.examinations || 'Examinations', lines: examLines },
+        { title: t.diagnoses || 'Diagnoses', lines: [patient.diagnoses || t.notProvided || 'Not provided'] },
+        { title: t.treatments || 'Treatments', lines: [patient.treatments || t.notProvided || 'Not provided'] },
+        { title: t.fractureInformation || 'Fracture information', lines: [`${t.fractureDetails || 'Fracture details'}: ${patient.fractureDetails || t.notProvided || 'Not provided'}`, `${t.fractureSurgery || 'Was surgery performed?'}: ${surgeryStatus}`, `${t.fractureOtherCare || 'Other procedures or care'}: ${patient.fractureOtherCare || t.notProvided || 'Not provided'}`] },
+        { title: t.medicationLabel || 'Medication', lines: [`${t.medicationName || 'Medication name'}: ${medication || t.noMedicationListed || 'None listed'}`, `${t.dosage || 'Dosage'}: ${patient.medicationDosage || t.noDosageDetails || 'Not specified'}`] },
+      ],
+    });
+  }
 
   return (
     <section className="patient-details-page">
@@ -119,53 +175,32 @@ export default function PatientDetailsPage({ patient, onBack }) {
         </p>
         <div className="progress"><span style={{ width: `${progress}%` }} /></div>
 
-        <p className="modal-progress-label">
-          <span>{t.adherence}</span>
-          <strong>{adherence}%</strong>
-        </p>
-        <div className="progress"><span style={{ width: `${adherence}%` }} /></div>
-
         <section className="detail-exercises">
           <h4>{t.weeklyPatientReport || 'Weekly patient report'}</h4>
           <div className="patient-report-week-picker">
-            <button type="button" onClick={() => moveWeek(-1)} aria-label={t.previousWeek || 'Previous week'}>
-              <ChevronLeft size={17} />
-            </button>
+            <button type="button" onClick={() => moveWeek(-1)} aria-label={t.previousWeek || 'Previous week'}><ChevronLeft size={17} /></button>
             <strong>{rangeFormat.format(weekDays[0])} – {rangeFormat.format(weekDays[6])}</strong>
-            <button type="button" onClick={() => moveWeek(1)} aria-label={t.nextWeek || 'Next week'}>
-              <ChevronRight size={17} />
-            </button>
+            <button type="button" onClick={() => moveWeek(1)} aria-label={t.nextWeek || 'Next week'}><ChevronRight size={17} /></button>
           </div>
-
           <div className="patient-report-summary">
-            <div><strong>{exercises.length}</strong><span>{t.dailyExercises || 'Daily exercises'}</span></div>
-            <div><strong>{completedCount}/{plannedCount}</strong><span>{t.exercisesCompleted || 'Exercises completed'}</span></div>
+            <div><strong>{exercises.length}</strong><span>{t.dailyExercises || 'Exercises in daily plan'}</span></div>
+            <div><strong>{completedCount}/{plannedCount}</strong><span>{t.exercisesCompleted || 'Exercise completions'}</span></div>
             <div><strong>{completionPercent}%</strong><span>{t.weeklyCompletion || 'Weekly completion'}</span></div>
           </div>
-
           <h5 className="patient-report-subheading">{t.dailyProgram || 'Daily program'}</h5>
           {exercises.length ? (
             <div className="patient-report-exercises">
               {exercises.map((exercise, index) => (
                 <div className="patient-report-exercise private-health-data" key={`${exercise.name}-${index}`}>
                   <strong>{exercise.name}</strong>
-                  <span>
-                    {exercise.sets ? `${exercise.sets} ${t.sets || 'sets'} · ` : ''}
-                    {exercise.reps ? `${exercise.reps} ${t.reps || 'reps'}` : t.noRepetitionInfo || 'No repetition details'}
-                    {exercise.duration ? ` · ${exercise.duration} ${t.durationMin || 'min'}` : ''}
-                  </span>
-                  <small className="patient-report-exercise-days">
-                    {(exercise.days || dayKeys).map((day) => t[day]).join(' · ')}
-                  </small>
+                  <span>{exercise.sets ? `${exercise.sets} ${t.sets || 'sets'} · ` : ''}{exercise.reps || t.noRepetitionInfo || 'No repetition details'}{exercise.duration ? ` · ${exercise.duration} ${t.durationMin || 'min'}` : ''}</span>
+                  <small className="patient-report-exercise-days">{(exercise.days || dayKeys).map((day) => t[day]).join(' · ')}</small>
                 </div>
               ))}
             </div>
-          ) : (
-            <p className="patient-report-empty">{t.noExercisesInPlan || 'No exercises have been added to this patient’s plan yet.'}</p>
-          )}
-
-          <h5 className="patient-report-subheading">{t.exerciseTracking || 'Exercise tracking'}</h5>
-          {exercises.length ? (
+          ) : <p className="patient-report-empty">{t.noExercisesInPlan || 'No exercises have been added to this patient’s plan yet.'}</p>}
+          <h5 className="patient-report-subheading">{t.exerciseTracking || 'Did the patient do the exercises?'}</h5>
+          {exercises.length > 0 && (
             <div className="patient-report-day-list">
               {weekDays.map((day, dayIndex) => {
                 const scheduledExercises = exercisesByDay[dayIndex].exercises;
@@ -173,25 +208,15 @@ export default function PatientDetailsPage({ patient, onBack }) {
                 const done = scheduledExercises.filter((exercise) => dayLog[exerciseTrackingKey(exercise)]).length;
                 return (
                   <details className="patient-report-day" key={dateKey(day)} open={dayIndex === 0}>
-                    <summary>
-                      <span>{t[dayKeys[dayIndex]]} · {rangeFormat.format(day)}</span>
-                      <strong>{done}/{scheduledExercises.length} {t.done || 'done'}</strong>
-                    </summary>
+                    <summary><span>{t[dayKeys[dayIndex]]} · {rangeFormat.format(day)}</span><strong>{done}/{scheduledExercises.length} {t.done || 'done'}</strong></summary>
                     <div className="patient-report-day-exercises">
                       {scheduledExercises.length ? scheduledExercises.map((exercise) => {
                         const trackingKey = exerciseTrackingKey(exercise);
                         const checked = Boolean(dayLog[trackingKey]);
                         const isFutureDay = dateKey(day) > dateKey(new Date());
                         return (
-                          <button
-                            type="button"
-                            className={`patient-report-check ${checked ? 'is-done' : ''}`}
-                            key={`${dateKey(day)}-${trackingKey}`}
-                            onClick={() => toggleExercise(day, trackingKey)}
-                            disabled={isFutureDay}
-                          >
-                            <span className="patient-report-checkbox">{checked && <Check size={13} />}</span>
-                            <span>{exercise.name}</span>
+                          <button type="button" className={`patient-report-check ${checked ? 'is-done' : ''}`} key={`${dateKey(day)}-${trackingKey}`} onClick={() => toggleExercise(day, trackingKey)} disabled={isFutureDay}>
+                            <span className="patient-report-checkbox">{checked && <Check size={13} />}</span><span>{exercise.name}</span>
                           </button>
                         );
                       }) : <p className="patient-report-empty">{t.noExercisesScheduledToday || 'No exercises are scheduled for this day.'}</p>}
@@ -200,19 +225,102 @@ export default function PatientDetailsPage({ patient, onBack }) {
                 );
               })}
             </div>
-          ) : null}
-
-          <h5 className="patient-report-subheading">{t.medicationLabel || 'Medication'}</h5>
-          <div className="patient-report-medication private-health-data">
-            <Pill size={18} />
-            {medication ? (
-              <div><strong>{medication}</strong><span>{patient.medicationDosage || t.noDosageDetails || 'Dosage not specified'}</span></div>
-            ) : <span>{t.noMedicationListed || 'No medication listed in the patient plan.'}</span>}
-          </div>
+          )}
           <p className="patient-report-note">{t.exerciseTrackingNote || 'Exercise completion is recorded manually here for this patient and week.'}</p>
         </section>
 
-        <button className="export-pdf-button" type="button" onClick={() => window.print()}>
+        <section className="detail-exercises patient-checkin-section">
+          <h4>{t.patientQuestions || 'Treatment check-ins'}</h4>
+          {todayQuestions.length ? (
+            <>
+              <p className="patient-checkin-date">{t.today || 'Today'} · {new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(`${todayKey}T12:00:00`))}</p>
+              <div className="patient-question-list">
+                {todayQuestions.map((question) => {
+                  const weeklyAnswer = question.frequency === 'weekly'
+                    ? currentTreatmentWeekAnswers.map(([, answers]) => answers[question.id]).filter(Boolean).at(-1)
+                    : null;
+                  const savedAnswer = weeklyAnswer || todayAnswers[question.id];
+                  return (
+                    <div className="patient-question-item patient-question-answer" key={question.id}>
+                      <div className="patient-question-prompt"><strong>{question.text}</strong><span>{question.frequency === 'weekly' ? t.weekly || 'Weekly' : t.daily || 'Daily'}</span></div>
+                      {savedAnswer ? (
+                        <p className="patient-question-saved-answer">{savedAnswer.answer}</p>
+                      ) : (
+                        <p className="patient-question-awaiting-answer">{t.waitingForPatientAnswer || 'Waiting for the patient to answer in their app.'}</p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          ) : <p className="patient-report-empty">{t.noQuestions || 'No questions have been added for this patient.'}</p>}
+          <h5 className="patient-report-subheading">{t.patientAnswers || 'Patient answers'} · {rangeFormat.format(weekDays[0])} – {rangeFormat.format(weekDays[6])}</h5>
+          {weekAnswers.length ? (
+            <div className="patient-question-history">
+              {weekAnswers.flatMap(([day, answers]) => Object.entries(answers).map(([questionId, response]) => (
+                <article className="patient-profile-read-block" key={`${day}-${questionId}`}>
+                  <strong>{rangeFormat.format(new Date(`${day}T12:00:00`))} · {response.question}</strong>
+                  <p>{response.answer}</p>
+                </article>
+              )))}
+            </div>
+          ) : <p className="patient-report-empty">{t.noAnswers || 'No answers recorded for this week yet.'}</p>}
+        </section>
+
+        <section className="patient-medication-section patient-medical-profile-section">
+          <h4>{t.patientMeasurements || 'Measurements'}</h4>
+          <div className="patient-profile-read-grid">
+            <div><span>{t.heightCm || 'Height (cm)'}</span><strong>{patient.height ? `${patient.height} cm` : t.notProvided || 'Not provided'}</strong></div>
+            <div><span>{t.weightKg || 'Weight (kg)'}</span><strong>{patient.weight ? `${patient.weight} kg` : t.notProvided || 'Not provided'}</strong></div>
+          </div>
+        </section>
+
+        <section className="patient-medication-section patient-medical-profile-section">
+          <h4>{t.medicalHistory || 'Medical history'}</h4>
+          <div className="patient-profile-read-block"><strong>{t.familyHereditaryHistory || 'Hereditary diseases in the family'}</strong><p>{patient.hereditaryDiseases || t.notProvided || 'Not provided'}</p></div>
+          <div className="patient-profile-read-block"><strong>{t.illnessHistory || 'History of the illness'}</strong><p>{patient.illnessHistory || t.notProvided || 'Not provided'}</p></div>
+        </section>
+
+        <section className="patient-medication-section patient-medical-profile-section">
+          <h4>{t.examinations || 'Examinations'}</h4>
+          {patient.exams?.length ? patient.exams.map((exam, index) => (
+            <div className="patient-profile-read-block" key={`${exam.name}-${index}`}>
+              <strong>{exam.name}</strong>
+              <p>{exam.status === 'done' ? t.examDone || 'Done' : t.examNotDone || 'Not done'}{exam.status === 'done' && exam.location ? ` · ${exam.location}` : ''}</p>
+            </div>
+          )) : <p className="patient-profile-empty">{t.notProvided || 'Not provided'}</p>}
+        </section>
+
+        <section className="patient-medication-section patient-medical-profile-section">
+          <h4>{t.diagnoses || 'Diagnoses'}</h4>
+          <p className="patient-profile-read-text">{patient.diagnoses || t.notProvided || 'Not provided'}</p>
+          <h4>{t.treatments || 'Treatments'}</h4>
+          <p className="patient-profile-read-text">{patient.treatments || t.notProvided || 'Not provided'}</p>
+        </section>
+
+        <section className="patient-medication-section patient-medical-profile-section">
+          <h4>{t.fractureInformation || 'Fracture information'}</h4>
+          <div className="patient-profile-read-block"><strong>{t.fractureDetails || 'Fracture details'}</strong><p>{patient.fractureDetails || t.notProvided || 'Not provided'}</p></div>
+          <div className="patient-profile-read-block"><strong>{t.fractureSurgery || 'Was surgery performed?'}</strong><p>{patient.fractureSurgery === 'yes' ? t.yes || 'Yes' : patient.fractureSurgery === 'no' ? t.no || 'No' : t.notSpecified || 'Not specified'}</p></div>
+          <div className="patient-profile-read-block"><strong>{t.fractureOtherCare || 'Other procedures or care'}</strong><p>{patient.fractureOtherCare || t.notProvided || 'Not provided'}</p></div>
+        </section>
+
+        <section className="patient-medication-section">
+          <h4>{t.medicationLabel || 'Medication'}</h4>
+          <div className="patient-report-medication private-health-data">
+            <Pill size={18} />
+            {medication ? (
+              <div>
+                <strong>{medication}</strong>
+                <span>{patient.medicationDosage || t.noDosageDetails || 'Dosage not specified'}</span>
+              </div>
+            ) : (
+              <span>{t.noMedicationListed || 'No medication listed for this patient.'}</span>
+            )}
+          </div>
+        </section>
+
+        <button className="export-pdf-button" type="button" onClick={exportPatientPdf}>
           📄 {t.exportPdf || 'Export PDF'}
         </button>
       </article>
