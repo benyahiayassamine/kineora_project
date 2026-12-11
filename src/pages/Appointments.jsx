@@ -1,6 +1,6 @@
 ﻿import { useEffect, useMemo, useState } from 'react';
 import {
-  CalendarDays, Clock3, UserRound, Plus, Check,
+  CalendarDays, Clock3, UserRound, Plus, Check, CheckCircle2, ClipboardList, Search, Filter,
   Pencil, Trash2, X, CalendarClock
 } from 'lucide-react';
 import usePreferences from '../hooks/usePreferences.js';
@@ -17,25 +17,15 @@ function getDateString(offset = 0) {
   return `${year}-${month}-${day}`;
 }
 
-function getWeekStartString() {
-  const date = new Date();
-  date.setHours(0, 0, 0, 0);
-  date.setDate(date.getDate() - ((date.getDay() + 6) % 7));
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
 function loadAppointments() {
   return loadClinicAppointments();
 }
 
-function formatDate(dateString, language) {
+function formatDateParts(dateString, language) {
   const date = new Date(`${dateString}T12:00:00`);
   const locale = language === 'ar' ? 'ar-DZ' : language === 'fr' ? 'fr-FR' : 'en-GB';
-  return date.toLocaleDateString(locale, {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
+  const parts = new Intl.DateTimeFormat(locale, { day: '2-digit', month: 'short', year: 'numeric' }).formatToParts(date);
+  return Object.fromEntries(parts.map(({ type, value }) => [type, value]));
 }
 
 const emptyForm = {
@@ -51,6 +41,9 @@ export default function Appointments() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [formData, setFormData] = useState(emptyForm);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [dateFilter, setDateFilter] = useState('');
 
   useEffect(() => {
     try {
@@ -76,12 +69,16 @@ export default function Appointments() {
     [appointments, today]
   );
 
-  const previousThisWeekAppointments = useMemo(
-    () => appointments
-      .filter((item) => item.date >= getWeekStartString() && item.date < today)
-      .sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time)),
-    [appointments, today]
+  const completedCount = useMemo(
+    () => appointments.filter((item) => item.statusKey === 'completed').length,
+    [appointments],
   );
+  const filteredAppointments = useMemo(() => appointments
+    .filter((item) => !dateFilter || item.date === dateFilter)
+    .filter((item) => statusFilter === 'all' || item.statusKey === statusFilter)
+    .filter((item) => (item.patientName || '').toLowerCase().includes(searchTerm.trim().toLowerCase()))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time)),
+  [appointments, dateFilter, searchTerm, statusFilter]);
 
   function openAddModal() {
     setEditingId(null);
@@ -157,67 +154,55 @@ export default function Appointments() {
   }
 
   function renderAppointment(item, canMarkComplete = false) {
+    const dateParts = formatDateParts(item.date, language);
     return (
-      <article className="appointment-card" key={item.id}>
-        <div className="appointment-date-tile">
-          <CalendarDays size={19} />
-          <strong>{formatDate(item.date, language)}</strong>
-        </div>
-
-        <div className="appointment-card-info">
-          <h3><UserRound size={16} /> <bdi className="sensitive-data">{item.patientName}</bdi></h3>
-          <p>
-            <Clock3 size={14} />
-            <bdi>{item.time}</bdi>
-            <span className="appointment-dot">•</span>
-            {t[item.typeKey] || item.typeKey}
-          </p>
-        </div>
-
-        <span className={`appointment-card-status ${item.statusKey}`}>
-          {t[item.statusKey] || item.statusKey}
-        </span>
-
-        <div className="appointment-card-actions">
-          {canMarkComplete && item.statusKey !== 'completed' && (
+      <tr key={item.id} className={`appointment-table-row ${item.statusKey}`}>
+        <td className="appointment-table-date"><span className="appointment-table-date-icon"><CalendarDays size={16} /></span><span><strong>{dateParts.day} {dateParts.month} {dateParts.year}</strong></span></td>
+        <td><span className="appointment-table-patient"><span className="appointment-table-patient-icon"><UserRound size={16} /></span><span className="appointment-table-patient-copy"><bdi className="sensitive-data">{item.patientName}</bdi><small>{t[item.typeKey] || item.typeKey}</small></span></span></td>
+        <td><span className="appointment-table-time"><Clock3 size={15} /><bdi>{item.time}</bdi></span></td>
+        <td><span className={`appointment-card-status ${item.statusKey}`}>{t[item.statusKey] || item.statusKey}</span></td>
+        <td className="appointment-table-actions-cell">
+          {item.statusKey !== 'completed' && <div className="appointment-card-actions">
+            {canMarkComplete && (
+              <button
+                type="button"
+                className="appointment-confirm-btn"
+                onClick={() => completeAppointment(item.id)}
+              >
+                <Check size={15} />
+                {t.markVisitCompleted}
+              </button>
+            )}
+            {item.statusKey === 'pending' && (
+              <button
+                type="button"
+                className="appointment-confirm-btn"
+                onClick={() => confirmAppointment(item.id)}
+              >
+                <Check size={15} />
+                {t.confirm || 'Confirm'}
+              </button>
+            )}
             <button
               type="button"
-              className="appointment-confirm-btn"
-              onClick={() => completeAppointment(item.id)}
+              className="appointment-reschedule-btn"
+              onClick={() => openEditModal(item)}
             >
-              <Check size={15} />
-              {t.markVisitCompleted}
+              <Pencil size={14} />
+              {t.reschedule || 'Reschedule'}
             </button>
-          )}
-          {item.statusKey === 'pending' && (
             <button
               type="button"
-              className="appointment-confirm-btn"
-              onClick={() => confirmAppointment(item.id)}
+              className="appointment-delete-btn"
+              onClick={() => deleteAppointment(item.id)}
+              aria-label={t.deleteAppointment || 'Delete appointment'}
+              title={t.deleteAppointment || 'Delete appointment'}
             >
-              <Check size={15} />
-              {t.confirm || 'Confirm'}
+              <Trash2 size={16} />
             </button>
-          )}
-          <button
-            type="button"
-            className="appointment-reschedule-btn"
-            onClick={() => openEditModal(item)}
-          >
-            <Pencil size={14} />
-            {t.reschedule || 'Reschedule'}
-          </button>
-          <button
-            type="button"
-            className="appointment-delete-btn"
-            onClick={() => deleteAppointment(item.id)}
-            aria-label={t.deleteAppointment || 'Delete appointment'}
-            title={t.deleteAppointment || 'Delete appointment'}
-          >
-            <Trash2 size={16} />
-          </button>
-        </div>
-      </article>
+          </div>}
+        </td>
+      </tr>
     );
   }
 
@@ -234,55 +219,45 @@ export default function Appointments() {
         </button>
       </div>
 
-      <section className="appointments-section">
-        <div className="appointments-section-heading">
-          <div>
-            <span className="appointments-heading-mark" />
-            <h2>{t.today || 'Today'}</h2>
-          </div>
-          <span className="appointments-count">{todayAppointments.length}</span>
-        </div>
-
-        {todayAppointments.length > 0 ? (
-          <div className="appointments-list">
-            {todayAppointments.map((item) => renderAppointment(item, true))}
-          </div>
-        ) : (
-          <p className="appointments-empty">{t.noAppointmentsToday || 'No appointments for today.'}</p>
-        )}
+      <section className="appointments-overview" aria-label={t.appointments || 'Appointments overview'}>
+        <article className="appointments-overview-card today-stat">
+          <span className="appointments-overview-icon"><CalendarDays size={20} /></span>
+          <div><strong>{todayAppointments.length}</strong><span>{t.today || 'Today'}</span></div>
+          <small>{t.appointments || 'Appointments'}</small>
+        </article>
+        <article className="appointments-overview-card upcoming">
+          <span className="appointments-overview-icon"><Clock3 size={20} /></span>
+          <div><strong>{upcomingAppointments.length}</strong><span>{t.upcoming || 'Upcoming'}</span></div>
+          <small>{t.appointments || 'Appointments'}</small>
+        </article>
+        <article className="appointments-overview-card completed">
+          <span className="appointments-overview-icon"><CheckCircle2 size={20} /></span>
+          <div><strong>{completedCount}</strong><span>{t.completed || 'Completed'}</span></div>
+          <small>{t.appointments || 'Appointments'}</small>
+        </article>
+        <article className="appointments-overview-card total">
+          <span className="appointments-overview-icon"><ClipboardList size={20} /></span>
+          <div><strong>{appointments.length}</strong><span>{t.totalAppointments || (language === 'fr' ? 'Au total' : language === 'ar' ? 'المجموع' : 'Total')}</span></div>
+          <small>{t.appointments || 'Appointments'}</small>
+        </article>
       </section>
 
-      {previousThisWeekAppointments.length > 0 && (
-        <section className="appointments-section">
-          <div className="appointments-section-heading">
-            <div>
-              <span className="appointments-heading-mark" />
-              <h2>{t.previousThisWeek}</h2>
-            </div>
-            <span className="appointments-count">{previousThisWeekAppointments.length}</span>
-          </div>
-          <div className="appointments-list">
-            {previousThisWeekAppointments.map((item) => renderAppointment(item, true))}
-          </div>
-        </section>
-      )}
-
-      <section className="appointments-section">
-        <div className="appointments-section-heading">
-          <div>
-            <span className="appointments-heading-mark" />
-            <h2>{t.upcoming || 'Upcoming'}</h2>
-          </div>
-          <span className="appointments-count">{upcomingAppointments.length}</span>
+      <section className="appointments-table-panel">
+        <div className="appointments-table-title-row">
+          <div><span className="appointments-heading-mark" /><div><h2>{t.allAppointments || (language === 'fr' ? 'Tous les rendez-vous' : language === 'ar' ? 'كل المواعيد' : 'All appointments')}</h2><p>{filteredAppointments.length} {t.appointments || 'appointments'}</p></div></div>
         </div>
-
-        {upcomingAppointments.length > 0 ? (
-          <div className="appointments-list">
-            {upcomingAppointments.map(renderAppointment)}
-          </div>
-        ) : (
-          <p className="appointments-empty">{t.noUpcomingAppointments || 'No upcoming appointments.'}</p>
-        )}
+        <div className="appointments-table-toolbar">
+          <label className="appointments-search"><Search size={16} /><input value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder={t.searchPatient || 'Search patient'} /></label>
+          <label className="appointments-filter appointments-date-filter"><CalendarDays size={15} /><span>{t.selectDate || (language === 'fr' ? 'Choisir une date' : language === 'ar' ? 'اختاري التاريخ' : 'Select date')}</span><input aria-label={t.selectDate || (language === 'fr' ? 'Choisir une date' : language === 'ar' ? 'اختاري التاريخ' : 'Select date')} type="date" value={dateFilter} onChange={(event) => setDateFilter(event.target.value)} /></label>
+          <label className="appointments-filter"><Filter size={15} /><select aria-label={t.status || 'Status'} value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">{t.allStatuses || (language === 'fr' ? 'Tous les statuts' : language === 'ar' ? 'كل الحالات' : 'All statuses')}</option><option value="pending">{t.pending}</option><option value="confirmed">{t.confirmed}</option><option value="completed">{t.completed}</option></select></label>
+          {(dateFilter || statusFilter !== 'all' || searchTerm) && <button type="button" className="appointments-clear-filters" onClick={() => { setDateFilter(''); setStatusFilter('all'); setSearchTerm(''); }}>{t.clearFilters || (language === 'fr' ? 'Effacer' : language === 'ar' ? 'مسح الفلاتر' : 'Clear filters')}</button>}
+        </div>
+        <div className="appointments-table-scroll">
+          <table className="appointments-table">
+            <thead><tr><th>{t.date || 'Date'}</th><th>{t.patientName || 'Patient'}</th><th>{t.time || 'Time'}</th><th>{t.status || 'Status'}</th><th>{t.actions || (language === 'fr' ? 'Actions' : language === 'ar' ? 'الإجراءات' : 'Actions')}</th></tr></thead>
+            <tbody>{filteredAppointments.length ? filteredAppointments.map((item) => renderAppointment(item, item.date <= today)) : <tr><td className="appointments-table-empty" colSpan="5">{t.noAppointmentsFound || (language === 'fr' ? 'Aucun rendez-vous trouvé.' : language === 'ar' ? 'لم يتم العثور على مواعيد.' : 'No appointments found.')}</td></tr>}</tbody>
+          </table>
+        </div>
       </section>
 
       {modalOpen && (

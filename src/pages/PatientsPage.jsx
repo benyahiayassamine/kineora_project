@@ -1,11 +1,11 @@
-import { Dumbbell, Pencil, Lightbulb, Plus , Search  } from 'lucide-react';
+import { Dumbbell, Pencil, Pill, MessageCircle, Plus, Search } from 'lucide-react';
 import usePreferences from '../hooks/usePreferences.js';
 import { useEffect, useState } from 'react';
 import PatientDetailsPage from './PatientDetailsPage.jsx';
 import EditPatientProfilePage from './EditPatientProfilePage.jsx';
 import EditPlanPage from './EditPlanPage.jsx';
 import AddPatientModal from './AddPatientModal.jsx';
-import PatientTipsPage from './PatientTipsPage.jsx';
+import { useDoctorProfile } from '../hooks/useDoctorProfile.js';
 
 const sampleMedicalProfilePatient = {
   id: 'demo-complete-medical-profile',
@@ -87,22 +87,16 @@ function completeSampleProfiles(patientList) {
 
 
 export default function PatientsPage() {
-  const [patientTips, setPatientTips] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem('kineora-patient-tips')) || [];
-    } catch {
-      return [];
-    }
-  });
-
-  useEffect(() => {
-    localStorage.setItem('kineora-patient-tips', JSON.stringify(patientTips));
-  }, [patientTips]);
-  const [tipPatient, setTipPatient] = useState(null);
-  const { t } = usePreferences();
+  const { t, language } = usePreferences();
+  const { doctor } = useDoctorProfile();
+  const specialty = String(doctor.specialty || '').toLowerCase();
+  const isPhysicalTherapist = specialty.includes('physical') || specialty.includes('kiné') || specialty.includes('kine') || specialty.includes('معالج');
+  const isDoctor = !isPhysicalTherapist;
   const [search, setSearch] = useState('');
   const [editingPatient, setEditingPatient] = useState(null);
   const [editingPlanPatient, setEditingPlanPatient] = useState(null);
+  const [editingPlanTab, setEditingPlanTab] = useState('exercises');
+  const [questionsOnly, setQuestionsOnly] = useState(false);
  const [patients, setPatients] = useState(() => {
   try {
     const savedPatients = localStorage.getItem('kineora-patients');
@@ -130,7 +124,7 @@ useEffect(() => {
 const [showAddPatient, setShowAddPatient] = useState(false);
 
   const filteredPatients = patients.filter((patient) =>
-  `${patient.name} ${patient.guardian}`
+  `${patient.name} ${patient.guardian || ''}`
     .toLowerCase()
     .includes(search.toLowerCase())
   );
@@ -165,6 +159,8 @@ if (editingPlanPatient) {
     <EditPlanPage
       patient={editingPlanPatient}
       initialExercises={editingPlanPatient.exercises || []}
+      initialTab={editingPlanTab}
+      questionsOnly={questionsOnly}
       onBack={() => setEditingPlanPatient(null)}
       onSave={(planData) => {
         setPatients((current) => current.map((patient) => (
@@ -210,15 +206,17 @@ if (editingPlanPatient) {
 
       <div>
         <strong className="sensitive-data">{patient.name}</strong>
-        <small>
-          {t.patientLabel}: <span className="guardian-sensitive-data">{patient.guardian}</span>
-        </small>
+        {patient.guardian && (
+          <small>
+            {t.patientLabel}: <span className="guardian-sensitive-data">{patient.guardian}</span>
+          </small>
+        )}
       </div>
 
       <span className="status private-health-data">
         {patient.conditionKey
           ? t[patient.conditionKey]
-          : patient.condition}
+          : patient.condition || t.notProvided || 'Not specified'}
       </span>
     </div>
 
@@ -239,7 +237,7 @@ if (editingPlanPatient) {
         type="button"
         onClick={() => setSelectedPatient(patient)}
       >
-        {t.viewDetails}
+        {t.viewReport || (language === 'fr' ? 'Voir le rapport' : language === 'ar' ? 'عرض التقرير' : 'View report')}
       </button>
 
       <button
@@ -254,20 +252,21 @@ if (editingPlanPatient) {
       <button
         className="icon-action"
         type="button"
-        aria-label={t.editPlan || 'Edit exercise plan'}
-        title={t.editPlan || 'Edit exercise plan'}
-        onClick={() => setEditingPlanPatient(patient)}
+        aria-label={isDoctor ? t.medicationLabel || 'Medication' : t.editPlan || 'Edit exercise plan'}
+        title={isDoctor ? t.medicationLabel || 'Medication' : t.editPlan || 'Edit exercise plan'}
+        onClick={() => { setEditingPlanTab(isDoctor ? 'medication' : 'exercises'); setQuestionsOnly(false); setEditingPlanPatient(patient); }}
       >
-        <Dumbbell size={16} />
+        {isDoctor ? <Pill size={16} /> : <Dumbbell size={16} />}
       </button>
 
       <button
-        className="icon-action"
+        className="icon-action patient-questions-action"
         type="button"
-        aria-label="Patient advice"
-        onClick={() => setTipPatient(patient)}
+        aria-label={t.patientQuestions || 'Questions'}
+        title={t.patientQuestions || 'Questions'}
+        onClick={() => { setEditingPlanTab('questions'); setQuestionsOnly(true); setEditingPlanPatient(patient); }}
       >
-        <Lightbulb size={15} />
+        <MessageCircle size={16} />
       </button>
     </div>
   </article>
@@ -276,31 +275,13 @@ if (editingPlanPatient) {
 
       {showAddPatient && (
           <AddPatientModal
+            isDoctor={isDoctor}
             onClose={() => setShowAddPatient(false)}
             onSave={(newPatient) => {
               setPatients((current) => [...current, newPatient]);
               setShowAddPatient(false);
             }}
           />
-      )}
-
-      {tipPatient && (
-        <PatientTipsPage
-          patient={tipPatient}
-          onClose={() => setTipPatient(null)}
-          onSend={({ patient, tip, date }) => {
-            setPatientTips((current) => [
-              ...current,
-              {
-                id: `${patient.id}-${Date.now()}`,
-                patientId: patient.id,
-                patientName: patient.name,
-                tip,
-                date,
-              },
-            ]);
-          }}
-        />
       )}
 
     </section>

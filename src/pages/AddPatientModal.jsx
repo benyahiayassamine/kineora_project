@@ -1,16 +1,32 @@
 import { useState } from 'react';
-import { Plus, Trash2, X, UserRound } from 'lucide-react';
+import {
+  Bone,
+  ClipboardList,
+  HeartPulse,
+  Plus,
+  Pill,
+  Ruler,
+  Save,
+  ScanLine,
+  Trash2,
+  X,
+  UserRound,
+} from 'lucide-react';
 import usePreferences from '../hooks/usePreferences.js';
 
-const avatars = ['👦', '👧', '🧑', '👨', '👩', '🧒', '👴', '👵'];
+function SectionTitle({ icon: Icon, children, color }) {
+  return (
+    <div className="add-patient-section-title">
+      <span className={`add-patient-section-icon ${color}`}><Icon size={18} /></span>
+      <h3>{children}</h3>
+    </div>
+  );
+}
 
-export default function AddPatientModal({ onClose, onSave }) {
+export default function AddPatientModal({ onClose, onSave, isDoctor = false }) {
   const { t } = usePreferences();
   const [name, setName] = useState('');
-  const [guardian, setGuardian] = useState('');
   const [condition, setCondition] = useState('');
-  const [avatar, setAvatar] = useState(avatars[0]);
-  const [progress, setProgress] = useState(10);
   const [week, setWeek] = useState(1);
   const [totalWeeks, setTotalWeeks] = useState(6);
   const [addExercises, setAddExercises] = useState(true);
@@ -39,13 +55,13 @@ export default function AddPatientModal({ onClose, onSave }) {
     onSave({
       id: `PAT-${Date.now()}`,
       name: name.trim(),
-      guardian: guardian.trim() || '—',
-      condition,
-      avatar,
-      progressPercent: Number(progress),
+      guardian: '',
+      condition: condition.trim(),
+      avatar: '🧑',
+      progressPercent: Math.min(100, Math.round((Number(week) / Number(totalWeeks)) * 100)),
       week: Number(week),
       totalWeeks: Number(totalWeeks),
-      exercises: addExercises
+      exercises: !isDoctor && addExercises
         ? [
             { name: 'Knee flexion', sets: '3', reps: '12', duration: '1' },
             { name: 'Calf stretch', sets: '3', reps: '30s', duration: '1' },
@@ -77,98 +93,57 @@ export default function AddPatientModal({ onClose, onSave }) {
           <span className="add-patient-icon"><UserRound size={21} /></span>
           <div>
             <strong>{t.addPatient || 'Add patient'}</strong>
-            <small>KINEORA</small>
+            <small>{t.patientProfile || 'Patient profile'}</small>
           </div>
           <button type="button" className="close-edit" onClick={onClose} aria-label={t.close || 'Close'}>
             <X size={18} />
           </button>
         </header>
 
-        <input
-          required
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          placeholder={`${t.patientName || 'Patient name'} *`}
-        />
-        <input
-          value={guardian}
-          onChange={(event) => setGuardian(event.target.value)}
-          placeholder={`${t.guardianLabel || 'Parent'} (${t.optional || 'optional'})`}
-        />
-<input
-          required
-          value={condition}
-          onChange={(event) => setCondition(event.target.value)}
-          placeholder={`${t.diagnoses || 'Diagnosis'} *`}
-        />
-
-        <label className="avatar-label">{t.avatar || 'Avatar'}</label>
-        <div className="avatar-options">
-          {avatars.map((item) => (
-            <button
-              type="button"
-              key={item}
-              className={avatar === item ? 'selected' : ''}
-              onClick={() => setAvatar(item)}
-              aria-label={`Choose avatar ${item}`}
-            >
-              {item}
-            </button>
-          ))}
+        <div className="add-patient-identity">
+          <label>
+            <span>{t.patientName || 'Patient name'} *</span>
+            <input required value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" />
+          </label>
+          <label>
+            <span>{t.conditionLabel || t.diagnoses || 'Diagnosis'} ({t.optional || 'optional'})</span>
+            <input value={condition} onChange={(event) => setCondition(event.target.value)} />
+          </label>
         </div>
-
-        <label className="progress-input-label">
-          <span>{t.progress || 'Progress'}</span>
-          <strong>{progress}%</strong>
-        </label>
-        <input
-          className="progress-range"
-          type="range"
-          min="0"
-          max="100"
-          value={progress}
-          onChange={(event) => setProgress(event.target.value)}
-        />
 
         <div className="week-inputs">
-          <input
-            type="number"
-            min="1"
-            value={week}
-            onChange={(event) => setWeek(event.target.value)}
-            aria-label="Current week"
-          />
-          <input
-            type="number"
-            min="1"
-            value={totalWeeks}
-            onChange={(event) => setTotalWeeks(event.target.value)}
-            aria-label="Total weeks"
-          />
+          <label>
+            <span>{t.currentWeek || 'Current week'}</span>
+            <input type="number" min="1" value={week} onChange={(event) => setWeek(event.target.value)} aria-label={t.currentWeek || 'Current week'} required />
+          </label>
+          <label>
+            <span>{t.totalWeeks || 'Total treatment weeks'}</span>
+            <input type="number" min="1" value={totalWeeks} onChange={(event) => setTotalWeeks(event.target.value)} aria-label={t.totalWeeks || 'Total treatment weeks'} required />
+          </label>
         </div>
 
-        <label className="auto-exercises-option">
+        {!isDoctor && <label className="auto-exercises-option">
           <input type="checkbox" checked={addExercises} onChange={(event) => setAddExercises(event.target.checked)} />
-          Add basic exercises automatically
-        </label>
+          {t.addBasicExercisesAutomatically || 'Add basic exercises automatically'}
+        </label>}
 
-        <section className="patient-profile-form-section">
-          <h3>{t.patientMeasurements || 'Measurements'}</h3>
+        <section className="patient-profile-form-section" data-section="measurements">
+          <SectionTitle icon={Ruler} color="mint">{t.patientMeasurements || 'Measurements'}</SectionTitle>
           <div className="patient-profile-two-columns">
             <label>{t.heightCm || 'Height (cm)'}<input type="number" min="0" step="0.1" value={height} onChange={(event) => setHeight(event.target.value)} /></label>
             <label>{t.weightKg || 'Weight (kg)'}<input type="number" min="0" step="0.1" value={weight} onChange={(event) => setWeight(event.target.value)} /></label>
           </div>
         </section>
 
-        <section className="patient-profile-form-section">
-          <h3>{t.medicalHistory || 'Medical history'}</h3>
+        <section className="patient-profile-form-section" data-section="history">
+          <SectionTitle icon={HeartPulse} color="violet">{t.medicalHistory || 'Medical history'}</SectionTitle>
           <label>{t.familyHereditaryHistory || 'Hereditary diseases in the family'}<textarea rows="2" value={hereditaryDiseases} onChange={(event) => setHereditaryDiseases(event.target.value)} /></label>
           <label>{t.illnessHistory || 'History of the illness'}<textarea rows="3" value={illnessHistory} onChange={(event) => setIllnessHistory(event.target.value)} /></label>
         </section>
 
-        <section className="patient-profile-form-section add-patient-exams-section">
+        <section className="patient-profile-form-section add-patient-exams-section" data-section="exams">
           <div className="patient-profile-section-heading">
-            <h3>{t.examinations || 'Examinations'}</h3>
+            <SectionTitle icon={ScanLine} color="blue">{t.examinations || 'Examinations'}</SectionTitle>
             <button type="button" className="patient-profile-add-row" onClick={() => setExams((current) => [...current, { name: '', status: 'not-done', location: '' }])}><Plus size={15} /> {t.addExamination || 'Add examination'}</button>
           </div>
           {exams.map((exam, index) => (
@@ -181,28 +156,31 @@ export default function AddPatientModal({ onClose, onSave }) {
           ))}
         </section>
 
-        <section className="patient-profile-form-section">
-          <h3>{t.diagnoses || 'Diagnoses'}</h3>
+        <section className="patient-profile-form-section" data-section="treatments">
+          <SectionTitle icon={ClipboardList} color="rose">{t.diagnoses || 'Diagnoses'}</SectionTitle>
           <textarea rows="2" value={diagnoses} onChange={(event) => setDiagnoses(event.target.value)} />
           <label>{t.treatments || 'Treatments'}<textarea rows="3" value={treatments} onChange={(event) => setTreatments(event.target.value)} /></label>
         </section>
 
-        <section className="patient-profile-form-section">
-          <h3>{t.fractureInformation || 'Fracture information'}</h3>
+        <section className="patient-profile-form-section" data-section="fracture">
+          <SectionTitle icon={Bone} color="amber">{t.fractureInformation || 'Fracture information'}</SectionTitle>
           <label>{t.fractureDetails || 'Fracture details'}<textarea rows="2" value={fractureDetails} onChange={(event) => setFractureDetails(event.target.value)} /></label>
           <label>{t.fractureSurgery || 'Was surgery performed?'}<select value={fractureSurgery} onChange={(event) => setFractureSurgery(event.target.value)}><option value="unknown">{t.notSpecified || 'Not specified'}</option><option value="yes">{t.yes || 'Yes'}</option><option value="no">{t.no || 'No'}</option></select></label>
           <label>{t.fractureOtherCare || 'Other procedures or care'}<textarea rows="2" value={fractureOtherCare} onChange={(event) => setFractureOtherCare(event.target.value)} /></label>
         </section>
 
-        <section className="patient-profile-form-section">
-          <h3>{t.medicationLabel || 'Medication'}</h3>
+        <section className="patient-profile-form-section" data-section="medication">
+          <SectionTitle icon={Pill} color="green">{t.medicationLabel || 'Medication'}</SectionTitle>
           <label>{t.medicationName || 'Medication name'}<input value={medication} onChange={(event) => setMedication(event.target.value)} /></label>
           <label>{t.dosage || 'Dosage'}<input value={medicationDosage} onChange={(event) => setMedicationDosage(event.target.value)} /></label>
         </section>
 
-        <button className="save-plan-button" type="submit">
-          💾 {t.savePatient || 'Save patient'}
-        </button>
+        <div className="add-patient-form-actions">
+          <button className="add-patient-cancel" type="button" onClick={onClose}>{t.cancel || 'Cancel'}</button>
+          <button className="save-plan-button" type="submit">
+            <Save size={16} /> {t.savePatient || 'Save patient'}
+          </button>
+        </div>
       </form>
     </div>
   );

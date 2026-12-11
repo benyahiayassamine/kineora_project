@@ -11,11 +11,21 @@ import {
   House,
   UsersRound,
   CalendarDays,
+  Clock3,
+  ClipboardCheck,
+  Activity,
   FileText,
 } from 'lucide-react';
-import { currentDoctor } from '../data/mockData.js';
+import { useDoctorProfile } from '../hooks/useDoctorProfile.js';
 
 const exerciseDayKeys = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+const notificationIcons = {
+  needsConfirmation: ClipboardCheck,
+  appointmentToday: CalendarDays,
+  appointmentTomorrow: Clock3,
+  visitIncomplete: FileText,
+  exerciseTracking: Activity,
+};
 
 function localDateKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -120,6 +130,7 @@ export default function Topbar({
   currentPage = 'home',
   onNavigate = () => {},
 }) {
+  const { doctor } = useDoctorProfile();
   const { t, language } = usePreferences();
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notifications, setNotifications] = useState(getDashboardNotifications);
@@ -301,6 +312,7 @@ export default function Topbar({
                 <div className="notification-list">
                   {notifications.map((item) => {
                     const isRead = readIds.includes(item.id);
+                    const NotificationIcon = notificationIcons[item.kind] || Bell;
                     return (
                       <button
                         type="button"
@@ -312,7 +324,7 @@ export default function Topbar({
                           onNavigate(item.page);
                         }}
                       >
-                        <span className="notification-item-dot" />
+                        <span className={`notification-item-icon ${item.kind}`}><NotificationIcon size={17} /></span>
                         <span className="notification-item-copy">
                           <strong>{notificationTitle(item)}</strong>
                           <span><bdi className="sensitive-data">{item.patientName}</bdi> · {notificationDetail(item)}</span>
@@ -322,7 +334,7 @@ export default function Topbar({
                   })}
                 </div>
               ) : (
-                <p className="notification-empty">{t.noActiveNotifications}</p>
+                <div className="notification-empty"><span><Bell size={20} /></span><strong>{t.noActiveNotifications}</strong></div>
               )}
             </section>
           )}
@@ -336,7 +348,7 @@ export default function Topbar({
             aria-label={menuLabels.profile}
           >
             <UserRound size={18} />
-            <bdi>{currentDoctor.name}</bdi>
+            <bdi>{doctor.name}</bdi>
           </button>
         </div>
 

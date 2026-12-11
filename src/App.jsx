@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Activity,
   Bell,
@@ -20,7 +20,7 @@ import Sidebar from './components/Sidebar.jsx';
 import Appointments from './pages/Appointments.jsx';
 import LanguageThemePicker from './components/LanguageThemePicker.jsx';
 import usePreferences from './hooks/usePreferences.js';
-import { currentDoctor, followUpPatients, statsData, todayAppointments } from './data/mockData.js';
+import { followUpPatients, statsData, todayAppointments } from './data/mockData.js';
 import kineoraLogo from './assets/kineora-logo.png';
 import PatientsPage from './pages/PatientsPage.jsx';
 import PatientsChatPage from './pages/PatientsChatPage.jsx';
@@ -29,8 +29,10 @@ import PatientDetailsPage from './pages/PatientDetailsPage.jsx';
 import ReportsPage from './pages/ReportsPage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
 import ProfilePage from './pages/ProfilePage.jsx';
+import { useDoctorProfile } from './hooks/useDoctorProfile.js';
 
 function Dashboard({ currentPage, onNavigate, onLogout }) {  const { t, language } = usePreferences();
+  const { doctor } = useDoctorProfile();
   const [selectedPatient, setSelectedPatient] = useState(null);
   let operationsCount = 0;
   try {
@@ -78,7 +80,7 @@ function Dashboard({ currentPage, onNavigate, onLogout }) {  const { t, language
             <div>
               <h2>
                 {t.greetingPrefix},{' '}
-                <bdi className="entity-name">{currentDoctor.name}</bdi>{' '}
+                <bdi className="entity-name">{doctor.name}</bdi>{' '}
                 {t.greetingSuffix}
               </h2>
               <p>{t.summary}</p>
@@ -233,6 +235,10 @@ function toHex(bytes) {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
+function fromHex(value) {
+  if (typeof value !== 'string' || !/^(?:[0-9a-f]{2})+$/i.test(value)) return null;
+  return new Uint8Array(value.match(/.{2}/g).map((byte) => Number.parseInt(byte, 16)));
+}
 
 async function hashPassword(password, salt = crypto.getRandomValues(new Uint8Array(16))) {
   const key = await crypto.subtle.importKey(
@@ -248,6 +254,17 @@ async function hashPassword(password, salt = crypto.getRandomValues(new Uint8Arr
     256,
   );
   return { salt: toHex(salt), passwordHash: toHex(new Uint8Array(bits)) };
+}
+
+async function verifyPassword(password, user) {
+  const salt = fromHex(user?.salt);
+  if (!salt || !user?.passwordHash) return false;
+  try {
+    const candidate = await hashPassword(password, salt);
+    return candidate.passwordHash === user.passwordHash;
+  } catch {
+    return false;
+  }
 }
 
 function normalizePhone(value) {
@@ -272,13 +289,36 @@ function isStrongPassword(password) {
     /[^A-Za-z0-9]/.test(password);
 }
 
+async function postAuthJson(path, payload) {
+  const apiBase = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000';
+  const response = await fetch(`${apiBase}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await response.json().catch(() => ({}));
+  return { ok: response.ok, data };
+}
+
 function Login({ onLogin }) {
   const { t, language } = usePreferences();
   const [mode, setMode] = useState('signin');
   const [fullName, setFullName] = useState('');
+  const [specialty, setSpecialty] = useState('');
   const [email, setEmail] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
+  const [paymentEmail, setPaymentEmail] = useState('');
+  const [cardholder, setCardholder] = useState('');
+  const [cardNumber, setCardNumber] = useState('');
+  const [cardExpiry, setCardExpiry] = useState('');
+  const [cardCvc, setCardCvc] = useState('');
   const [identifier, setIdentifier] = useState(readLastLoginIdentifier);
+  const [forgotStep, setForgotStep] = useState('email');
+  const [resetEmail, setResetEmail] = useState('');
+  const [otpDigits, setOtpDigits] = useState(['', '', '', '', '', '']);
+  const [resetToken, setResetToken] = useState('');
+  const [demoOtpCode, setDemoOtpCode] = useState('');
+  const otpRefs = useRef([]);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -288,10 +328,25 @@ function Login({ onLogin }) {
 
   function changeMode(nextMode) {
     setMode(nextMode);
+    setForgotStep('email');
+    setResetEmail(nextMode === 'forgot' && identifier.includes('@') ? identifier.trim() : '');
+    setOtpDigits(['', '', '', '', '', '']);
+    setResetToken('');
+    setDemoOtpCode('');
     setNotice('');
     setNoticeType('error');
     setPassword('');
     setConfirmPassword('');
+  }
+
+  function startLocalDemoOtp() {
+    const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0');
+    setDemoOtpCode(code);
+    setResetToken('demo');
+    setOtpDigits(['', '', '', '', '', '']);
+    setForgotStep('otp');
+    setNoticeType('success');
+    setNotice(`${t.demoOtpNotice} ${code}`);
   }
 
    async function handleSubmit(event) {
@@ -305,6 +360,46 @@ function Login({ onLogin }) {
       const normalizedPhone = normalizePhone(phoneNumber);
       const normalizedIdentifier = identifier.trim();
       const users = readDemoUsers();
+
+      if (mode === 'payment') {
+        const digits = cardNumber.replace(/\D/g, '');
+        const expiryMatch = cardExpiry.match(/^(0[1-9]|1[0-2])\/(\d{2})$/);
+        const cvcDigits = cardCvc.replace(/\D/g, '');
+        let validExpiry = false;
+        if (expiryMatch) {
+          const month = Number(expiryMatch[1]);
+          const year = 2000 + Number(expiryMatch[2]);
+          const now = new Date();
+          validExpiry = year > now.getFullYear() || (year === now.getFullYear() && month >= now.getMonth() + 1);
+        }
+        if (!cardholder.trim() || digits.length !== 16 || !validExpiry || !/^\d{3,4}$/.test(cvcDigits)) {
+          setNotice(t.simulatedCardInvalid);
+          return;
+        }
+
+        const userIndex = users.findIndex((user) => user.email === paymentEmail);
+        if (userIndex < 0) {
+          setMode('signin');
+          setNotice(t.accountNotFound);
+          return;
+        }
+        const expiresAt = new Date();
+        expiresAt.setFullYear(expiresAt.getFullYear() + 1);
+        users[userIndex] = {
+          ...users[userIndex],
+          subscriptionStatus: 'active',
+          subscriptionMode: 'simulation',
+          subscriptionPaidAt: new Date().toISOString(),
+          subscriptionExpiresAt: expiresAt.toISOString(),
+        };
+        localStorage.setItem(DEMO_USERS_KEY, JSON.stringify(users));
+        setCardholder('');
+        setCardNumber('');
+        setCardExpiry('');
+        setCardCvc('');
+        onLogin(users[userIndex]);
+        return;
+      }
 
       if (mode === 'signup') {
         if (!isValidEmail(normalizedEmail)) {
@@ -347,25 +442,98 @@ function Login({ onLogin }) {
         const credentials = await hashPassword(password);
         users.push({
           fullName: fullName.trim(),
+          specialty,
           email: normalizedEmail,
           phoneNumber: normalizedPhone,
           ...credentials,
         });
 
         localStorage.setItem(DEMO_USERS_KEY, JSON.stringify(users));
-        setMode('signin');
-        setFullName('');
+        setPaymentEmail(normalizedEmail);
         setIdentifier(normalizedEmail);
+        setMode('payment');
+        setFullName('');
+        setSpecialty('');
         setEmail('');
         setPhoneNumber('');
         setPassword('');
         setConfirmPassword('');
         setNoticeType('success');
-        setNotice(t.accountCreated);
+        setNotice(t.paymentSimulationIntro);
         return;
       }
 
       if (mode === 'forgot') {
+        if (forgotStep === 'email') {
+          const normalizedResetEmail = resetEmail.trim().toLowerCase();
+          if (!isValidEmail(normalizedResetEmail)) {
+            setNotice(t.invalidEmail);
+            return;
+          }
+          if (!users.some((user) => user.email === normalizedResetEmail)) {
+            setNotice(t.accountNotFound);
+            return;
+          }
+          let result;
+          try {
+            result = await postAuthJson('/api/auth/forgot-password/send-otp', { email: normalizedResetEmail });
+          } catch {
+            if (import.meta.env.DEV) startLocalDemoOtp();
+            else setNotice(t.emailServiceUnavailable);
+            return;
+          }
+          if (!result.ok) {
+            if (import.meta.env.DEV && ['email_not_configured', 'email_send_failed'].includes(result.data.error)) {
+              startLocalDemoOtp();
+              return;
+            }
+            setNotice(t[result.data.error] || t.emailSendFailed);
+            return;
+          }
+          setDemoOtpCode('');
+          setOtpDigits(['', '', '', '', '', '']);
+          setForgotStep('otp');
+          setNoticeType('success');
+          setNotice(`${t.otpSentTo} ${normalizedResetEmail}`);
+          return;
+        }
+
+        if (forgotStep === 'otp') {
+          if (demoOtpCode) {
+            if (otpDigits.join('') !== demoOtpCode) {
+              setNotice(t.invalidOtp);
+              return;
+            }
+            setForgotStep('password');
+            setNoticeType('success');
+            setNotice(t.otpVerified);
+            return;
+          }
+          let result;
+          try {
+            result = await postAuthJson('/api/auth/forgot-password/verify-otp', {
+              email: resetEmail.trim().toLowerCase(),
+              code: otpDigits.join(''),
+            });
+          } catch {
+            setNotice(t.emailServiceUnavailable);
+            return;
+          }
+          if (!result.ok) {
+            setNotice(t[result.data.error] || t.invalidOtp);
+            return;
+          }
+          if (!result.data.resetToken) {
+            setNotice(t.invalidOtp);
+            return;
+          }
+          setResetToken(result.data.resetToken);
+          setForgotStep('password');
+          setNoticeType('success');
+          setNotice(t.otpVerified);
+          return;
+        }
+
         if (!isStrongPassword(password)) {
           setNotice(t.passwordRequirements);
           return;
@@ -376,22 +544,43 @@ function Login({ onLogin }) {
           return;
         }
 
-        const userIndex = users.findIndex((user) =>
-          matchesDemoIdentifier(user, normalizedIdentifier),
-        );
+        const userIndex = users.findIndex((user) => user.email === resetEmail.trim().toLowerCase());
 
         if (userIndex < 0) {
           setNotice(t.accountNotFound);
           return;
         }
 
-        users[userIndex] = {
+        const updatedUser = {
           ...users[userIndex],
           ...(await hashPassword(password)),
         };
 
+        if (resetToken !== 'demo') {
+          let result;
+          try {
+            result = await postAuthJson('/api/auth/forgot-password/complete', {
+              resetToken,
+              email: resetEmail.trim().toLowerCase(),
+            });
+          } catch {
+            setNotice(t.emailServiceUnavailable);
+            return;
+          }
+          if (!result.ok) {
+            setNotice(t.resetSessionExpired);
+            return;
+          }
+        }
+
+        users[userIndex] = updatedUser;
         localStorage.setItem(DEMO_USERS_KEY, JSON.stringify(users));
         setMode('signin');
+        setIdentifier(resetEmail.trim());
+        setForgotStep('email');
+        setResetToken('');
+        setDemoOtpCode('');
+        setOtpDigits(['', '', '', '', '', '']);
         setPassword('');
         setConfirmPassword('');
         setNoticeType('success');
@@ -399,16 +588,33 @@ function Login({ onLogin }) {
         return;
       }
 
+      const matchedUser = users.find((user) => matchesDemoIdentifier(user, normalizedIdentifier));
+      if (!matchedUser) {
+        setNotice(t.accountNotFound);
+        return;
+      }
+      if (!(await verifyPassword(password, matchedUser))) {
+        setNotice(t.invalidCredentials);
+        return;
+      }
+      const subscriptionExpiry = Date.parse(matchedUser.subscriptionExpiresAt || '');
+      if (matchedUser.subscriptionStatus !== 'active' || !Number.isFinite(subscriptionExpiry) || subscriptionExpiry <= Date.now()) {
+        setPaymentEmail(matchedUser.email);
+        setCardholder('');
+        setCardNumber('');
+        setCardExpiry('');
+        setCardCvc('');
+        setMode('payment');
+        setNoticeType('success');
+        setNotice(t.paymentRequired);
+        return;
+      }
       try {
-        localStorage.setItem(
-          LAST_LOGIN_IDENTIFIER_KEY,
-          normalizedIdentifier,
-        );
+        localStorage.setItem(LAST_LOGIN_IDENTIFIER_KEY, normalizedIdentifier);
       } catch {
         // Continue if browser storage is unavailable.
       }
-
-      onLogin();
+      onLogin(matchedUser);
       return;
     } catch {
       setNotice(t.authStorageError);
@@ -443,7 +649,29 @@ function Login({ onLogin }) {
             </label>
           )}
 
-          {mode === 'signup' ? (
+          {mode === 'payment' ? (
+            <section className="payment-simulation-panel">
+              <div className="payment-plan-head">
+                <span className="payment-plan-icon"><ShieldCheck size={21} /></span>
+                <div><strong>{t.annualPlanTitle}</strong><small>{t.oneYearAccess}</small></div>
+                <span className="payment-demo-badge">DEMO</span>
+              </div>
+              <div className="payment-account-row"><Mail size={15} /><span>{paymentEmail}</span></div>
+              <div className="payment-card-preview" aria-hidden="true">
+                <div className="payment-card-brand"><span>KINEORA</span><span>SIMULATION</span></div>
+                <div className="payment-card-number">{cardNumber || '••••  ••••  ••••  ••••'}</div>
+                <div className="payment-card-bottom"><span>{cardholder || 'CARDHOLDER NAME'}</span><span>{cardExpiry || 'MM/YY'}</span></div>
+              </div>
+              <p className="payment-simulation-note">{t.paymentSimulationNote}</p>
+              <div className="payment-fields-heading">{t.paymentDetailsTitle}</div>
+              <label className="payment-field"><span>{t.cardholderName}</span><div className="input-wrap"><UserRound size={15} /><input type="text" autoComplete="off" placeholder="TEST USER" value={cardholder} onChange={(event) => setCardholder(event.target.value)} required /></div></label>
+              <label className="payment-field"><span>{t.cardNumberLabel}</span><div className="input-wrap"><LockKeyhole size={15} /><input type="text" inputMode="numeric" autoComplete="off" placeholder="4242 4242 4242 4242" value={cardNumber} onChange={(event) => setCardNumber(event.target.value.replace(/\D/g, '').slice(0, 16).replace(/(.{4})/g, '$1 ').trim())} required /></div></label>
+              <div className="payment-simulation-card-row">
+                <label className="payment-field"><span>{t.cardExpiryLabel}</span><div className="input-wrap"><input type="text" inputMode="numeric" autoComplete="off" placeholder="12/99" value={cardExpiry} onChange={(event) => { const digits = event.target.value.replace(/\D/g, '').slice(0, 4); setCardExpiry(digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits); }} required /></div></label>
+                <label className="payment-field"><span>{t.cardCvcLabel}</span><div className="input-wrap"><LockKeyhole size={15} /><input type="password" inputMode="numeric" autoComplete="off" placeholder="123" value={cardCvc} onChange={(event) => setCardCvc(event.target.value.replace(/\D/g, '').slice(0, 4))} required /></div></label>
+              </div>
+            </section>
+          ) : mode === 'signup' ? (
             <>
               <label className="input-wrap auth-field-email">
                 <Mail size={15} />
@@ -477,7 +705,99 @@ function Login({ onLogin }) {
                   required
                 />
               </label>
+              <label className="input-wrap auth-field-specialty">
+                <Activity size={15} />
+                <select value={specialty} onChange={(event) => setSpecialty(event.target.value)} required aria-label={t.specialtyLabel || 'Specialty'}>
+                  <option value="">{t.selectSpecialty || 'Select specialty'}</option>
+                  <option value="doctor">{t.doctorOption || 'Doctor'}</option>
+                  <option value="physical-therapist">{t.physicalTherapistOption || 'Physical therapist'}</option>
+                </select>
+              </label>
             </>
+          ) : mode === 'forgot' ? (
+            forgotStep === 'email' ? (
+              <label className="input-wrap auth-field-email">
+                <Mail size={15} />
+                <input
+                  type="email"
+                  placeholder={t.email}
+                  value={resetEmail}
+                  onChange={(event) => setResetEmail(event.target.value)}
+                  autoComplete="email"
+                  required
+                />
+              </label>
+            ) : forgotStep === 'otp' ? (
+              <div className="otp-entry">
+                <p className="otp-help">{t.enterOtp || 'Enter the 6-digit code'}</p>
+                <div className="otp-inputs" dir="ltr">
+                  {otpDigits.map((digit, index) => (
+                    <input
+                      key={index}
+                      ref={(element) => { otpRefs.current[index] = element; }}
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete={index === 0 ? 'one-time-code' : 'off'}
+                      maxLength={1}
+                      value={digit}
+                      aria-label={`${t.otpDigit || 'Code digit'} ${index + 1}`}
+                      onChange={(event) => {
+                        const nextDigit = event.target.value.replace(/\D/g, '').slice(-1);
+                        setOtpDigits((current) => current.map((value, digitIndex) => digitIndex === index ? nextDigit : value));
+                        if (nextDigit && index < 5) otpRefs.current[index + 1]?.focus();
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Backspace' && !digit && index > 0) otpRefs.current[index - 1]?.focus();
+                      }}
+                      onPaste={(event) => {
+                        const pasted = event.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
+                        if (!pasted) return;
+                        event.preventDefault();
+                        setOtpDigits(Array.from({ length: 6 }, (_, digitIndex) => pasted[digitIndex] || ''));
+                        otpRefs.current[Math.min(pasted.length, 5)]?.focus();
+                      }}
+                      required
+                    />
+                  ))}
+                </div>
+                <button className="otp-resend" type="button" disabled={submitting} onClick={async () => {
+                  setNotice('');
+                  if (demoOtpCode && import.meta.env.DEV) {
+                    startLocalDemoOtp();
+                    return;
+                  }
+                  setSubmitting(true);
+                  try {
+                    const result = await postAuthJson('/api/auth/forgot-password/send-otp', { email: resetEmail.trim().toLowerCase() });
+                    if (!result.ok) {
+                      setNotice(t[result.data.error] || t.emailSendFailed);
+                      return;
+                    }
+                    setOtpDigits(['', '', '', '', '', '']);
+                    setNoticeType('success');
+                    setNotice(`${t.otpSentTo} ${resetEmail.trim()}`);
+                  } catch {
+                    setNotice(t.emailServiceUnavailable);
+                  } finally {
+                    setSubmitting(false);
+                  }
+                }}>
+                  {t.resendOtp || 'Send a new code'}
+                </button>
+              </div>
+            ) : (
+              <>
+                <label className="input-wrap auth-field-password">
+                  <LockKeyhole size={15} />
+                  <input type={showPassword ? 'text' : 'password'} placeholder={t.newPassword} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" minLength={8} required />
+                  <button type="button" className="eye-button" onClick={() => setShowPassword((visible) => !visible)} aria-label={t.togglePasswordVisibility}>{showPassword ? <EyeOff size={15} /> : <Eye size={15} />}</button>
+                </label>
+                <label className="input-wrap auth-field-confirm">
+                  <LockKeyhole size={15} />
+                  <input type={showPassword ? 'text' : 'password'} placeholder={t.confirmPassword} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" minLength={8} required />
+                </label>
+              </>
+            )
           ) : (
             <label className="input-wrap auth-field-email">
               <Mail size={15} />
@@ -492,7 +812,7 @@ function Login({ onLogin }) {
             </label>
           )}
 
-          <label className={`input-wrap ${mode === 'signup' ? 'auth-field-password' : ''}`}>
+          {mode !== 'forgot' && mode !== 'payment' && <label className={`input-wrap ${mode === 'signup' ? 'auth-field-password' : ''}`}>
             <LockKeyhole size={15} />
             <input
               type={showPassword ? 'text' : 'password'}
@@ -516,9 +836,9 @@ function Login({ onLogin }) {
             >
               {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
             </button>
-          </label>
+          </label>}
 
-          {mode !== 'signin' && (
+          {mode === 'signup' && (
             <label className="input-wrap auth-field-confirm">
               <LockKeyhole size={15} />
               <input
@@ -547,20 +867,33 @@ function Login({ onLogin }) {
           <button className="submit-button" type="submit" disabled={submitting}>
             {submitting
               ? t.pleaseWait
-              : mode === 'signup'
+              : mode === 'payment'
+                ? t.confirmSimulatedPayment
+                : mode === 'signup'
                 ? t.createAccount
                 : mode === 'forgot'
-                  ? t.resetPassword
+                  ? (forgotStep === 'email' ? t.sendOtp : forgotStep === 'otp' ? t.verifyOtp : t.resetPassword)
                   : t.signIn}
           </button>
 
           <p className="signup-line">
-            {mode === 'signin' ? t.noAccount : mode === 'signup' ? t.hasAccount : t.rememberPassword}{' '}
+            {mode === 'payment' ? t.paymentBackToSignIn : mode === 'signin' ? t.noAccount : mode === 'signup' ? t.hasAccount : t.rememberPassword}{' '}
             <button
               type="button"
-              onClick={() => changeMode(mode === 'signin' ? 'signup' : 'signin')}
+              onClick={() => {
+                if (mode === 'payment') {
+                  setMode('signin');
+                  setCardholder('');
+                  setCardNumber('');
+                  setCardExpiry('');
+                  setCardCvc('');
+                  setNotice('');
+                } else {
+                  changeMode(mode === 'signin' ? 'signup' : 'signin');
+                }
+              }}
             >
-              {mode === 'signin' ? t.signUp : t.backToSignIn}
+              {mode === 'payment' ? t.backToSignIn : mode === 'signin' ? t.signUp : t.backToSignIn}
             </button>
           </p>
 
@@ -581,9 +914,27 @@ function Login({ onLogin }) {
 export default function App() {
   const [loggedIn, setLoggedIn] = useState(false);
   const [currentPage, setCurrentPage] = useState('home');
+  const { selectDoctorAccount } = useDoctorProfile();
+  const { t } = usePreferences();
+
+  function handleLogin(user) {
+    if (user) {
+      selectDoctorAccount({
+        name: user.fullName || user.name || '',
+        specialty: user.specialty === 'doctor'
+          ? t.doctorOption
+          : user.specialty === 'physical-therapist'
+            ? t.physicalTherapistOption
+            : user.specialty || '',
+        email: user.email || '',
+        phone: user.phoneNumber || user.phone || '',
+      });
+    }
+    setLoggedIn(true);
+  }
 
   if (!loggedIn) {
-    return <Login onLogin={() => setLoggedIn(true)} />;
+    return <Login onLogin={handleLogin} />;
   }
 
   return (

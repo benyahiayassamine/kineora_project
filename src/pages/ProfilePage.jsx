@@ -1,4 +1,4 @@
-﻿import { useMemo, useState } from 'react';
+﻿import { useEffect, useMemo, useState } from 'react';
 import {
   UserRound, Stethoscope, BriefcaseBusiness, Mail, Phone,
   MapPin, Building2, IdCard, FileText, Save, Pencil,
@@ -31,9 +31,9 @@ function ProfilePage() {
       alerts: 'Active Alerts',
       completion: 'Profile Completion',
       completionText: 'Complete your profile to build trust with your patients.',
-      about: 'About Me',
-      aboutText: 'Professional biography and personal introduction.',
-      noBio: 'Add a short biography to introduce yourself to your patients.',
+      about: 'Professional Biography',
+      aboutText: 'Introduce yourself, your experience and your approach to care.',
+      noBio: 'Add a short professional biography so patients can get to know you.',
       professional: 'Professional Information',
       contact: 'Contact Information',
       activity: 'Today’s Appointments',
@@ -73,9 +73,9 @@ function ProfilePage() {
       alerts: 'Alertes actives',
       completion: 'Complétion du profil',
       completionText: 'Complétez votre profil pour renforcer la confiance de vos patients.',
-      about: 'À propos de moi',
-      aboutText: 'Biographie professionnelle et présentation.',
-      noBio: 'Ajoutez une courte biographie pour vous présenter à vos patients.',
+      about: 'Biographie professionnelle',
+      aboutText: 'Présentez votre parcours, votre expérience et votre approche des soins.',
+      noBio: 'Ajoutez une courte biographie professionnelle pour vous présenter aux patients.',
       professional: 'Informations professionnelles',
       contact: 'Coordonnées',
       activity: 'Rendez-vous du jour',
@@ -115,9 +115,9 @@ function ProfilePage() {
       alerts: 'التنبيهات النشطة',
       completion: 'اكتمال الملف الشخصي',
       completionText: 'أكمل معلومات ملفك لتعزيز ثقة المرضى بك.',
-      about: 'نبذة عني',
-      aboutText: 'السيرة المهنية والتعريف الشخصي.',
-      noBio: 'أضف نبذة قصيرة لتعريف المرضى بك.',
+      about: 'نبذة مهنية',
+      aboutText: 'عرّف بمهنتك وخبرتك وطريقتك في رعاية المرضى.',
+      noBio: 'أضف نبذة مهنية قصيرة حتى يتعرف عليك المرضى.',
       professional: 'المعلومات المهنية',
       contact: 'معلومات الاتصال',
       activity: 'مواعيد اليوم',
@@ -144,7 +144,60 @@ function ProfilePage() {
     },
   };
 
-  const t = translations[language] || translations.en;
+  const languageKey = translations[language] ? language : 'en';
+  const specialtyValue = String(doctor.specialty || '').toLowerCase();
+  const isPhysicalTherapist = specialtyValue.includes('physical') || specialtyValue.includes('physio') || specialtyValue.includes('kiné') || specialtyValue.includes('kine') || specialtyValue.includes('معالج') || specialtyValue.includes('العلاج الطبيعي');
+  const therapistCopy = {
+    en: {
+      eyebrow: 'PHYSICAL THERAPY WORKSPACE',
+      subtitle: 'Your rehabilitation practice, patient sessions and professional information.',
+      sessions: 'Therapy Sessions Today', adherence: 'Exercise Adherence',
+      activity: 'Today’s Therapy Sessions', activityText: 'Your rehabilitation sessions scheduled for today.',
+      specialty: 'Therapy Specialty', hospital: 'Clinic / Practice', verified: 'Physical Therapist', appointment: 'Session',
+    },
+    fr: {
+      eyebrow: 'ESPACE KINÉSITHÉRAPIE',
+      subtitle: 'Votre activité de rééducation, vos séances et vos informations professionnelles.',
+      sessions: 'Séances de rééducation', adherence: 'Réalisation des exercices',
+      activity: 'Séances du jour', activityText: 'Vos séances de rééducation prévues aujourd’hui.',
+      specialty: 'Spécialité de rééducation', hospital: 'Cabinet / Clinique', verified: 'Kinésithérapeute', appointment: 'Séance',
+    },
+    ar: {
+      eyebrow: 'مساحة العلاج الطبيعي',
+      subtitle: 'نشاط إعادة التأهيل والجلسات والمعلومات المهنية.',
+      sessions: 'جلسات العلاج اليوم', adherence: 'الالتزام بالتمارين',
+      activity: 'جلسات العلاج اليوم', activityText: 'جلسات إعادة التأهيل المبرمجة لهذا اليوم.',
+      specialty: 'تخصص العلاج الطبيعي', hospital: 'العيادة / المركز', verified: 'معالج فيزيائي', appointment: 'جلسة',
+    },
+  };
+  const t = {
+    ...translations[languageKey],
+    ...(isPhysicalTherapist ? therapistCopy[languageKey] : {}),
+  };
+  const defaultBiography = {
+    en: {
+      doctor: 'I provide patient-centered care and work with each person to build a clear, practical treatment plan. My goal is to support safe progress through attentive follow-up and open communication.',
+      therapist: 'I support patients through personalized rehabilitation programs focused on safe movement, gradual progress, and consistent follow-up.',
+    },
+    fr: {
+      doctor: 'Je propose un accompagnement centré sur le patient et construis avec chacun un plan de soins clair et adapté. Mon objectif est de soutenir une évolution sûre grâce à un suivi attentif et à une communication ouverte.',
+      therapist: 'J’accompagne les patients avec des programmes de rééducation personnalisés, axés sur le mouvement en toute sécurité, une progression graduelle et un suivi régulier.',
+    },
+    ar: {
+      doctor: 'أحرص على تقديم رعاية تتمحور حول المريض، وأعمل معه على وضع خطة علاج واضحة ومناسبة. هدفي دعم تقدمه بأمان من خلال المتابعة الدقيقة والتواصل المستمر.',
+      therapist: 'أرافق المرضى في برامج إعادة تأهيل مخصصة تركز على الحركة الآمنة، والتقدم التدريجي، والمتابعة المنتظمة.',
+    },
+  };
+  const initialBiography = String(doctor.bio || '').trim()
+    ? doctor.bio
+    : defaultBiography[languageKey][isPhysicalTherapist ? 'therapist' : 'doctor'];
+
+  useEffect(() => {
+    if (!String(doctor.bio || '').trim()) {
+      updateDoctor({ bio: initialBiography });
+    }
+  }, [doctor.bio, initialBiography, updateDoctor]);
+
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -156,7 +209,7 @@ function ProfilePage() {
     phone: doctor.phone || '',
     address: doctor.address || '',
     licenseNumber: doctor.licenseNumber || '',
-    bio: doctor.bio || '',
+    bio: initialBiography,
   });
 
   const profileFields = [
@@ -223,7 +276,7 @@ function ProfilePage() {
       phone: doctor.phone || '',
       address: doctor.address || '',
       licenseNumber: doctor.licenseNumber || '',
-      bio: doctor.bio || '',
+      bio: initialBiography,
     });
     setEditing(false);
     setSaved(false);
@@ -256,7 +309,7 @@ function ProfilePage() {
   );
 
   return (
-    <main className="rich-profile-page" dir={dir}>
+    <main className={`rich-profile-page ${isPhysicalTherapist ? 'is-physical-therapist' : 'is-doctor'}`} dir={dir}>
       <div className="rich-profile-top">
         <div>
           <span className="rich-profile-eyebrow">{t.eyebrow}</span>
@@ -311,7 +364,7 @@ function ProfilePage() {
             <span className="rich-profile-welcome">{t.welcome}</span>
             <h2>{displayValue(formData.name)}</h2>
             <p className="rich-profile-specialty">
-              <Stethoscope size={17} />
+              {isPhysicalTherapist ? <Activity size={17} /> : <Stethoscope size={17} />}
               {displayValue(formData.specialty)}
             </p>
             <div className="rich-profile-hero-tags">
@@ -401,7 +454,7 @@ function ProfilePage() {
 
               <div className="rich-profile-fields-grid">
                 {field(t.name, 'name', UserRound)}
-                {field(t.specialty, 'specialty', Stethoscope)}
+                {field(t.specialty, 'specialty', isPhysicalTherapist ? Activity : Stethoscope)}
                 {field(t.hospital, 'hospital', Building2)}
                 {field(t.license, 'licenseNumber', IdCard)}
               </div>
