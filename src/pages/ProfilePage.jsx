@@ -1,4 +1,5 @@
-﻿import { useEffect, useMemo, useState } from 'react';
+import { profilePageTranslations, therapistProfileTranslations, profileBiographyTranslations } from '../i18n/translations.js';
+import { useEffect, useMemo, useState } from 'react';
 import {
   UserRound, Stethoscope, BriefcaseBusiness, Mail, Phone,
   MapPin, Building2, IdCard, FileText, Save, Pencil,
@@ -15,182 +16,16 @@ function ProfilePage() {
   const { doctor, updateDoctor } = useDoctorProfile();
   const { language, dir } = usePreferences();
 
-  const translations = {
-    en: {
-      eyebrow: 'DOCTOR WORKSPACE',
-      title: 'My Profile',
-      subtitle: 'Your professional identity, activity and personal information.',
-      edit: 'Edit Profile',
-      cancel: 'Cancel',
-      save: 'Save Changes',
-      saved: 'Changes saved successfully',
-      overview: 'Professional Overview',
-      patients: 'Total Patients',
-      sessions: 'Sessions Today',
-      adherence: 'Average Adherence',
-      alerts: 'Active Alerts',
-      completion: 'Profile Completion',
-      completionText: 'Complete your profile to build trust with your patients.',
-      about: 'Professional Biography',
-      aboutText: 'Introduce yourself, your experience and your approach to care.',
-      noBio: 'Add a short professional biography so patients can get to know you.',
-      professional: 'Professional Information',
-      contact: 'Contact Information',
-      activity: 'Today’s Appointments',
-      activityText: 'Your scheduled sessions and patient visits.',
-      noAppointments: 'No appointments scheduled for today.',
-      name: 'Full Name',
-      specialty: 'Medical Specialty',
-      hospital: 'Hospital / Clinic',
-      license: 'Professional License',
-      email: 'Email Address',
-      phone: 'Phone Number',
-      address: 'Office Address',
-      verified: 'Medical Professional',
-      member: 'KINEORA Healthcare',
-      appointment: 'Appointment',
-      patient: 'Patient',
-      time: 'Scheduled time',
-      profile: 'Profile',
-      complete: 'Complete',
-      fields: 'completed fields',
-      welcome: 'Welcome back,',
-      identity: 'Professional identity',
-      noInfo: 'Not provided yet',
-    },
-    fr: {
-      eyebrow: 'ESPACE MÉDECIN',
-      title: 'Mon profil',
-      subtitle: 'Votre identité professionnelle, votre activité et vos informations personnelles.',
-      edit: 'Modifier le profil',
-      cancel: 'Annuler',
-      save: 'Enregistrer',
-      saved: 'Modifications enregistrées avec succès',
-      overview: 'Aperçu professionnel',
-      patients: 'Total des patients',
-      sessions: 'Séances aujourd’hui',
-      adherence: 'Adhérence moyenne',
-      alerts: 'Alertes actives',
-      completion: 'Complétion du profil',
-      completionText: 'Complétez votre profil pour renforcer la confiance de vos patients.',
-      about: 'Biographie professionnelle',
-      aboutText: 'Présentez votre parcours, votre expérience et votre approche des soins.',
-      noBio: 'Ajoutez une courte biographie professionnelle pour vous présenter aux patients.',
-      professional: 'Informations professionnelles',
-      contact: 'Coordonnées',
-      activity: 'Rendez-vous du jour',
-      activityText: 'Vos séances et visites programmées.',
-      noAppointments: 'Aucun rendez-vous prévu aujourd’hui.',
-      name: 'Nom complet',
-      specialty: 'Spécialité médicale',
-      hospital: 'Hôpital / Clinique',
-      license: 'Licence professionnelle',
-      email: 'Adresse e-mail',
-      phone: 'Téléphone',
-      address: 'Adresse du cabinet',
-      verified: 'Professionnel de santé',
-      member: 'KINEORA Healthcare',
-      appointment: 'Rendez-vous',
-      patient: 'Patient',
-      time: 'Heure prévue',
-      profile: 'Profil',
-      complete: 'Complété',
-      fields: 'champs renseignés',
-      welcome: 'Bienvenue,',
-      identity: 'Identité professionnelle',
-      noInfo: 'Non renseigné',
-    },
-    ar: {
-      eyebrow: 'مساحة الطبيب',
-      title: 'ملفي الشخصي',
-      subtitle: 'هويتك المهنية ونشاطك ومعلوماتك الشخصية.',
-      edit: 'تعديل الملف',
-      cancel: 'إلغاء',
-      save: 'حفظ التغييرات',
-      saved: 'تم حفظ التغييرات بنجاح',
-      overview: 'نظرة عامة مهنية',
-      patients: 'إجمالي المرضى',
-      sessions: 'جلسات اليوم',
-      adherence: 'متوسط الالتزام',
-      alerts: 'التنبيهات النشطة',
-      completion: 'اكتمال الملف الشخصي',
-      completionText: 'أكمل معلومات ملفك لتعزيز ثقة المرضى بك.',
-      about: 'نبذة مهنية',
-      aboutText: 'عرّف بمهنتك وخبرتك وطريقتك في رعاية المرضى.',
-      noBio: 'أضف نبذة مهنية قصيرة حتى يتعرف عليك المرضى.',
-      professional: 'المعلومات المهنية',
-      contact: 'معلومات الاتصال',
-      activity: 'مواعيد اليوم',
-      activityText: 'الجلسات والزيارات المبرمجة.',
-      noAppointments: 'لا توجد مواعيد مبرمجة لهذا اليوم.',
-      name: 'الاسم الكامل',
-      specialty: 'التخصص الطبي',
-      hospital: 'المستشفى / العيادة',
-      license: 'رقم الترخيص المهني',
-      email: 'البريد الإلكتروني',
-      phone: 'رقم الهاتف',
-      address: 'عنوان العيادة',
-      verified: 'ممارس صحي',
-      member: 'KINEORA Healthcare',
-      appointment: 'موعد',
-      patient: 'المريض',
-      time: 'التوقيت',
-      profile: 'الملف الشخصي',
-      complete: 'مكتمل',
-      fields: 'حقول مكتملة',
-      welcome: 'مرحباً،',
-      identity: 'الهوية المهنية',
-      noInfo: 'غير متوفر',
-    },
-  };
-
-  const languageKey = translations[language] ? language : 'en';
   const specialtyValue = String(doctor.specialty || '').toLowerCase();
   const isPhysicalTherapist = specialtyValue.includes('physical') || specialtyValue.includes('physio') || specialtyValue.includes('kiné') || specialtyValue.includes('kine') || specialtyValue.includes('معالج') || specialtyValue.includes('العلاج الطبيعي');
-  const therapistCopy = {
-    en: {
-      eyebrow: 'PHYSICAL THERAPY WORKSPACE',
-      subtitle: 'Your rehabilitation practice, patient sessions and professional information.',
-      sessions: 'Therapy Sessions Today', adherence: 'Exercise Adherence',
-      activity: 'Today’s Therapy Sessions', activityText: 'Your rehabilitation sessions scheduled for today.',
-      specialty: 'Therapy Specialty', hospital: 'Clinic / Practice', verified: 'Physical Therapist', appointment: 'Session',
-    },
-    fr: {
-      eyebrow: 'ESPACE KINÉSITHÉRAPIE',
-      subtitle: 'Votre activité de rééducation, vos séances et vos informations professionnelles.',
-      sessions: 'Séances de rééducation', adherence: 'Réalisation des exercices',
-      activity: 'Séances du jour', activityText: 'Vos séances de rééducation prévues aujourd’hui.',
-      specialty: 'Spécialité de rééducation', hospital: 'Cabinet / Clinique', verified: 'Kinésithérapeute', appointment: 'Séance',
-    },
-    ar: {
-      eyebrow: 'مساحة العلاج الطبيعي',
-      subtitle: 'نشاط إعادة التأهيل والجلسات والمعلومات المهنية.',
-      sessions: 'جلسات العلاج اليوم', adherence: 'الالتزام بالتمارين',
-      activity: 'جلسات العلاج اليوم', activityText: 'جلسات إعادة التأهيل المبرمجة لهذا اليوم.',
-      specialty: 'تخصص العلاج الطبيعي', hospital: 'العيادة / المركز', verified: 'معالج فيزيائي', appointment: 'جلسة',
-    },
-  };
+  const languageKey = profilePageTranslations[language] ? language : 'en';
   const t = {
-    ...translations[languageKey],
-    ...(isPhysicalTherapist ? therapistCopy[languageKey] : {}),
-  };
-  const defaultBiography = {
-    en: {
-      doctor: 'I provide patient-centered care and work with each person to build a clear, practical treatment plan. My goal is to support safe progress through attentive follow-up and open communication.',
-      therapist: 'I support patients through personalized rehabilitation programs focused on safe movement, gradual progress, and consistent follow-up.',
-    },
-    fr: {
-      doctor: 'Je propose un accompagnement centré sur le patient et construis avec chacun un plan de soins clair et adapté. Mon objectif est de soutenir une évolution sûre grâce à un suivi attentif et à une communication ouverte.',
-      therapist: 'J’accompagne les patients avec des programmes de rééducation personnalisés, axés sur le mouvement en toute sécurité, une progression graduelle et un suivi régulier.',
-    },
-    ar: {
-      doctor: 'أحرص على تقديم رعاية تتمحور حول المريض، وأعمل معه على وضع خطة علاج واضحة ومناسبة. هدفي دعم تقدمه بأمان من خلال المتابعة الدقيقة والتواصل المستمر.',
-      therapist: 'أرافق المرضى في برامج إعادة تأهيل مخصصة تركز على الحركة الآمنة، والتقدم التدريجي، والمتابعة المنتظمة.',
-    },
+    ...profilePageTranslations[languageKey],
+    ...(isPhysicalTherapist ? therapistProfileTranslations[languageKey] : {}),
   };
   const initialBiography = String(doctor.bio || '').trim()
     ? doctor.bio
-    : defaultBiography[languageKey][isPhysicalTherapist ? 'therapist' : 'doctor'];
+    : profileBiographyTranslations[languageKey][isPhysicalTherapist ? 'therapist' : 'doctor'];
 
   useEffect(() => {
     if (!String(doctor.bio || '').trim()) {

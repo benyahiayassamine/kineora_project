@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   Bell,
@@ -29,20 +29,68 @@ import PatientDetailsPage from './pages/PatientDetailsPage.jsx';
 import ReportsPage from './pages/ReportsPage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
 import ProfilePage from './pages/ProfilePage.jsx';
+import NotificationsPage from './pages/NotificationsPage.jsx';
 import { useDoctorProfile } from './hooks/useDoctorProfile.js';
+import { getDashboardNotifications, readNotificationIds } from './utils/dashboardNotifications.js';
 
-function Dashboard({ currentPage, onNavigate, onLogout }) {  const { t, language } = usePreferences();
+function localDateKey(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function readStoredArray(key) {
+  try {
+    const value = localStorage.getItem(key);
+    if (value === null) return null;
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function getHomeDashboardData() {
+  const todayKey = localDateKey(new Date());
+  const storedPatients = readStoredArray('kineora-patients');
+  const storedAppointments = readStoredArray('kineora_appointments');
+  const appointments = (storedAppointments ?? todayAppointments.map((item) => ({ ...item, date: todayKey })))
+    .filter((item) => item.date === todayKey)
+    .sort((first, second) => String(first.time || '').localeCompare(String(second.time || '')));
+  const readIds = readNotificationIds();
+
+  return {
+    totalPatients: storedPatients === null ? statsData.totalPatients : storedPatients.length,
+    todayAppointments: appointments,
+    sessionsToday: appointments.length,
+    completedOperations: (storedAppointments ?? []).filter((item) => item.statusKey === 'completed').length,
+    alerts: getDashboardNotifications().filter((item) => !readIds.includes(item.id)).length,
+  };
+}
+
+function formatHomeDate(dateString, language) {
+  const date = new Date(`${dateString}T12:00:00`);
+  const locale = language === 'ar' ? 'ar-DZ' : language === 'fr' ? 'fr-FR' : 'en-GB';
+  const parts = new Intl.DateTimeFormat(locale, { day: '2-digit', month: 'short' }).formatToParts(date);
+  return Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+}
+
+function Dashboard({ currentPage, onNavigate, onLogout }) {
+  const { t, language } = usePreferences();
   const { doctor } = useDoctorProfile();
   const [selectedPatient, setSelectedPatient] = useState(null);
-  let operationsCount = 0;
-  try {
-    const appointments = JSON.parse(localStorage.getItem('kineora_appointments') || '[]');
-    if (Array.isArray(appointments)) {
-      operationsCount = appointments.filter((appointment) => appointment.statusKey === 'completed').length;
-    }
-  } catch {
-    operationsCount = 0;
-  }
+  const [homeData, setHomeData] = useState(getHomeDashboardData);
+
+  useEffect(() => {
+    const refreshHomeData = () => setHomeData(getHomeDashboardData());
+    refreshHomeData();
+    const intervalId = window.setInterval(refreshHomeData, 10000);
+    window.addEventListener('storage', refreshHomeData);
+    window.addEventListener('focus', refreshHomeData);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('storage', refreshHomeData);
+      window.removeEventListener('focus', refreshHomeData);
+    };
+  }, [currentPage]);
 
   return (
 <main id="home" className={`dashboard ${language === 'ar' ? 'rtl' : ''}`}>
@@ -62,6 +110,8 @@ function Dashboard({ currentPage, onNavigate, onLogout }) {  const { t, language
   />
 ) : currentPage === 'profile' ? (
         <ProfilePage />
+      ) : currentPage === 'notifications' ? (
+        <NotificationsPage onNavigate={onNavigate} />
       ) : currentPage === 'settings' ? (
         <SettingsPage />
       ) : currentPage === 'reports' ? (
@@ -95,7 +145,7 @@ function Dashboard({ currentPage, onNavigate, onLogout }) {  const { t, language
             <article className="stat-card">
               <span className="stat-icon"><UsersRound /></span>
               <div>
-                <strong>{statsData.totalPatients}</strong>
+                <strong>{homeData.totalPatients}</strong>
                 <small>{t.totalPatients}</small>
               </div>
             </article>
@@ -103,7 +153,7 @@ function Dashboard({ currentPage, onNavigate, onLogout }) {  const { t, language
             <article className="stat-card">
               <span className="stat-icon"><CalendarDays /></span>
               <div>
-                <strong>{statsData.sessionsToday}</strong>
+                <strong>{homeData.sessionsToday}</strong>
                 <small>{t.sessions}</small>
               </div>
             </article>
@@ -111,7 +161,7 @@ function Dashboard({ currentPage, onNavigate, onLogout }) {  const { t, language
             <article className="stat-card">
               <span className="stat-icon"><HeartPulse /></span>
               <div>
-                <strong>{operationsCount}</strong>
+                <strong>{homeData.completedOperations}</strong>
                 <small>{t.operationsCompleted}</small>
               </div>
             </article>
@@ -119,7 +169,7 @@ function Dashboard({ currentPage, onNavigate, onLogout }) {  const { t, language
             <article className="stat-card">
               <span className="stat-icon"><Bell /></span>
               <div>
-                <strong>{statsData.alertsCount}</strong>
+                <strong>{homeData.alerts}</strong>
                 <small>{t.alerts}</small>
               </div>
             </article>
@@ -134,11 +184,13 @@ function Dashboard({ currentPage, onNavigate, onLogout }) {  const { t, language
              </button>
             </div>
 
-            {todayAppointments.map((apt) => (
+            {homeData.todayAppointments.length ? homeData.todayAppointments.map((apt) => {
+              const dateParts = formatHomeDate(apt.date, language);
+              return (
               <article key={apt.id} className="appointment">
                 <div className="date-box">
-                  <strong>{apt.date.day}</strong>
-                  <small>{apt.date.month}</small>
+                  <strong>{dateParts.day}</strong>
+                  <small>{dateParts.month}</small>
                 </div>
 
                 <div className="appointment-info">
@@ -147,15 +199,16 @@ function Dashboard({ currentPage, onNavigate, onLogout }) {  const { t, language
                     <bdi className="sensitive-data">{apt.patientName}</bdi>
                   </strong>
                   <small>
-                    {apt.time} • {t[apt.typeKey]}
+                    {apt.time} • {t[apt.typeKey] || apt.typeKey}
                   </small>
                 </div>
 
                 <span className={`appointment-status ${apt.statusKey}`}>
-                  {t[apt.statusKey]}
+                  {t[apt.statusKey] || apt.statusKey}
                 </span>
               </article>
-            ))}
+              );
+            }) : <p className="home-no-appointments">{t.noAppointmentsToday}</p>}
           </section>
 
           <section id="patients" className="follow-up">

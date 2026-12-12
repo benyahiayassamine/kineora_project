@@ -11,8 +11,10 @@ import {
   ClipboardList,
   FileText,
   HeartPulse,
+  Mail,
   MessageCircle,
   Pill,
+  Phone,
   Ruler,
   ScanLine,
 } from 'lucide-react';
@@ -172,9 +174,14 @@ export default function PatientDetailsPage({ patient, onBack }) {
       filename: `kineora-patient-${String(patient.name || 'profile').replace(/[^\p{L}\p{N}-]+/gu, '-')}`,
       language,
       sections: [
-        { title: t.patientName || 'Patient name', lines: [patient.name, ...(patient.guardian ? [`${t.guardianLabel || 'Guardian'}: ${patient.guardian}`] : []), `${t.conditionLabel || 'Condition'}: ${patient.conditionKey ? t[patient.conditionKey] || patient.conditionKey : patient.condition || '—'}`] },
+        { title: t.patientName || 'Patient name', lines: [patient.name, ...(patient.email ? [`${t.email}: ${patient.email}`] : []), ...(patient.phone ? [`${t.phoneNumber}: ${patient.phone}`] : []), ...(patient.guardian ? [`${t.guardianLabel || 'Guardian'}: ${patient.guardian}`] : []), `${t.conditionLabel || 'Condition'}: ${patient.conditionKey ? t[patient.conditionKey] || patient.conditionKey : patient.condition || '—'}`] },
         { title: t.patientMeasurements || 'Measurements', lines: [`${t.heightCm || 'Height (cm)'}: ${patient.height || t.notProvided || 'Not provided'}`, `${t.weightKg || 'Weight (kg)'}: ${patient.weight || t.notProvided || 'Not provided'}`, `${t.week || 'Week'}: ${week} ${t.of || 'of'} ${totalWeeks}`, `${t.progress || 'Progress'}: ${progress}%`] },
-        ...(isDoctor ? [{ title: t.medicationLabel || 'Medication', lines: [`${t.medicationName || 'Medication name'}: ${medication || t.noMedicationListed || 'None listed'}`, `${t.dosage || 'Dosage'}: ${patient.medicationDosage || t.noDosageDetails || 'Not specified'}`] }] : []),
+        { title: t.medicationLabel || 'Medication', lines: [
+          `${t.currentMedications}: ${patient.currentMedication || t.noMedicationListed}`,
+          `${t.currentMedicationDosage}: ${patient.currentMedicationDosage || t.noDosageDetails}`,
+          `${t.prescribedMedication}: ${medication || t.noMedicationListed}`,
+          `${t.prescribedMedicationDosage}: ${patient.medicationDosage || t.noDosageDetails}`,
+        ] },
         ...(!isDoctor ? [
           { title: t.dailyProgram || 'Daily program', lines: exercises.length ? exercises.map((exercise) => `${exercise.name} · ${exercise.sets ? `${exercise.sets} ${t.sets || 'sets'} · ` : ''}${exercise.reps || t.noRepetitionInfo || 'No repetition details'}${exercise.duration ? ` · ${exercise.duration} ${t.durationMin || 'min'}` : ''} · ${(exercise.days || dayKeys).map((day) => t[day]).join(', ')}`) : [t.noExercisesInPlan || 'No exercises have been added to this patient’s plan yet.'] },
           { title: t.exerciseTracking || 'Exercise tracking', lines: [`${t.exercisesCompleted || 'Exercises completed'}: ${completedCount}/${plannedCount}`, `${t.weeklyCompletion || 'Weekly completion'}: ${completionPercent}%`] },
@@ -185,7 +192,6 @@ export default function PatientDetailsPage({ patient, onBack }) {
         { title: t.diagnoses || 'Diagnoses', lines: [patient.diagnoses || t.notProvided || 'Not provided'] },
         { title: t.treatments || 'Treatments', lines: [patient.treatments || t.notProvided || 'Not provided'] },
         { title: t.fractureInformation || 'Fracture information', lines: [`${t.fractureDetails || 'Fracture details'}: ${patient.fractureDetails || t.notProvided || 'Not provided'}`, `${t.fractureSurgery || 'Was surgery performed?'}: ${surgeryStatus}`, `${t.fractureOtherCare || 'Other procedures or care'}: ${patient.fractureOtherCare || t.notProvided || 'Not provided'}`] },
-        ...(!isDoctor ? [{ title: t.medicationLabel || 'Medication', lines: [`${t.medicationName || 'Medication name'}: ${medication || t.noMedicationListed || 'None listed'}`, `${t.dosage || 'Dosage'}: ${patient.medicationDosage || t.noDosageDetails || 'Not specified'}`] }] : []),
       ],
     });
   }
@@ -204,6 +210,8 @@ export default function PatientDetailsPage({ patient, onBack }) {
               <small>{t.patientProfile || 'Patient profile'}</small>
               <h1 className="sensitive-data">{patient.name}</h1>
               {patient.guardian && <span>{t.patientLabel}: <span className="guardian-sensitive-data">{patient.guardian}</span></span>}
+              {patient.email && <span className="patient-report-contact"><Mail size={13} /><bdi>{patient.email}</bdi></span>}
+              {patient.phone && <span className="patient-report-contact"><Phone size={13} /><bdi>{patient.phone}</bdi></span>}
             </div>
             <span className="patient-report-condition private-health-data">
               <Activity size={15} />
@@ -271,15 +279,7 @@ export default function PatientDetailsPage({ patient, onBack }) {
             </div>
           )}
           <p className="patient-report-note">{t.exerciseTrackingNote || 'Exercise completion is recorded manually here for this patient and week.'}</p>
-        </section> : (
-          <section className="patient-medication-section patient-medical-profile-section patient-doctor-medication-card">
-            <h4 className="patient-report-heading"><span className="patient-report-heading-icon green"><Pill size={18} /></span>{t.medicationLabel || 'Medication'}</h4>
-            <div className="patient-report-medication private-health-data">
-              <Pill size={18} />
-              {medication ? <div><strong>{medication}</strong><span>{patient.medicationDosage || t.noDosageDetails || 'Dosage not specified'}</span></div> : <span>{t.noMedicationListed || 'No medication listed for this patient.'}</span>}
-            </div>
-          </section>
-        )}
+        </section> : null}
 
         <section className="detail-exercises patient-checkin-section">
           <h4 className="patient-report-heading"><span className="patient-report-heading-icon rose"><MessageCircle size={18} /></span>{t.patientQuestions || 'Treatment check-ins'}</h4>
@@ -319,7 +319,7 @@ export default function PatientDetailsPage({ patient, onBack }) {
           ) : <p className="patient-report-empty">{t.noAnswers || 'No answers recorded for this week yet.'}</p>}
         </section>
 
-        <section className="patient-medication-section patient-medical-profile-section">
+        <section className="patient-medication-section patient-medical-profile-section" data-section="measurements">
           <h4 className="patient-report-heading"><span className="patient-report-heading-icon blue"><Ruler size={18} /></span>{t.patientMeasurements || 'Measurements'}</h4>
           <div className="patient-profile-read-grid">
             <div><span>{t.heightCm || 'Height (cm)'}</span><strong>{patient.height ? `${patient.height} cm` : t.notProvided || 'Not provided'}</strong></div>
@@ -327,13 +327,7 @@ export default function PatientDetailsPage({ patient, onBack }) {
           </div>
         </section>
 
-        <section className="patient-medication-section patient-medical-profile-section">
-          <h4 className="patient-report-heading"><span className="patient-report-heading-icon rose"><HeartPulse size={18} /></span>{t.medicalHistory || 'Medical history'}</h4>
-          <div className="patient-profile-read-block"><strong>{t.familyHereditaryHistory || 'Hereditary diseases in the family'}</strong><p>{patient.hereditaryDiseases || t.notProvided || 'Not provided'}</p></div>
-          <div className="patient-profile-read-block"><strong>{t.illnessHistory || 'History of the illness'}</strong><p>{patient.illnessHistory || t.notProvided || 'Not provided'}</p></div>
-        </section>
-
-        <section className="patient-medication-section patient-medical-profile-section">
+        <section className="patient-medication-section patient-medical-profile-section" data-section="exams">
           <h4 className="patient-report-heading"><span className="patient-report-heading-icon mint"><ScanLine size={18} /></span>{t.examinations || 'Examinations'}</h4>
           {patient.exams?.length ? patient.exams.map((exam, index) => (
             <div className="patient-profile-read-block" key={`${exam.name}-${index}`}>
@@ -343,34 +337,41 @@ export default function PatientDetailsPage({ patient, onBack }) {
           )) : <p className="patient-profile-empty">{t.notProvided || 'Not provided'}</p>}
         </section>
 
-        <section className="patient-medication-section patient-medical-profile-section">
+        <section className="patient-medication-section patient-medical-profile-section" data-section="history">
+          <h4 className="patient-report-heading"><span className="patient-report-heading-icon rose"><HeartPulse size={18} /></span>{t.medicalHistory || 'Medical history'}</h4>
+          <div className="patient-profile-read-block"><strong>{t.familyHereditaryHistory || 'Hereditary diseases in the family'}</strong><p>{patient.hereditaryDiseases || t.notProvided || 'Not provided'}</p></div>
+          <div className="patient-profile-read-block"><strong>{t.illnessHistory || 'History of the illness'}</strong><p>{patient.illnessHistory || t.notProvided || 'Not provided'}</p></div>
+        </section>
+
+        <section className="patient-medication-section patient-medical-profile-section" data-section="diagnoses">
           <h4 className="patient-report-heading"><span className="patient-report-heading-icon violet"><FileText size={18} /></span>{t.diagnoses || 'Diagnoses'}</h4>
           <p className="patient-profile-read-text">{patient.diagnoses || t.notProvided || 'Not provided'}</p>
           <h4>{t.treatments || 'Treatments'}</h4>
           <p className="patient-profile-read-text">{patient.treatments || t.notProvided || 'Not provided'}</p>
         </section>
 
-        <section className="patient-medication-section patient-medical-profile-section">
+        <section className="patient-medication-section patient-medical-profile-section" data-section="fracture">
           <h4 className="patient-report-heading"><span className="patient-report-heading-icon amber"><Bone size={18} /></span>{t.fractureInformation || 'Fracture information'}</h4>
           <div className="patient-profile-read-block"><strong>{t.fractureDetails || 'Fracture details'}</strong><p>{patient.fractureDetails || t.notProvided || 'Not provided'}</p></div>
           <div className="patient-profile-read-block"><strong>{t.fractureSurgery || 'Was surgery performed?'}</strong><p>{patient.fractureSurgery === 'yes' ? t.yes || 'Yes' : patient.fractureSurgery === 'no' ? t.no || 'No' : t.notSpecified || 'Not specified'}</p></div>
           <div className="patient-profile-read-block"><strong>{t.fractureOtherCare || 'Other procedures or care'}</strong><p>{patient.fractureOtherCare || t.notProvided || 'Not provided'}</p></div>
         </section>
 
-        {!isDoctor && <section className="patient-medication-section">
-          <h4 className="patient-report-heading"><span className="patient-report-heading-icon green"><Pill size={18} /></span>{t.medicationLabel || 'Medication'}</h4>
-          <div className="patient-report-medication private-health-data">
-            <Pill size={18} />
-            {medication ? (
-              <div>
-                <strong>{medication}</strong>
-                <span>{patient.medicationDosage || t.noDosageDetails || 'Dosage not specified'}</span>
-              </div>
-            ) : (
-              <span>{t.noMedicationListed || 'No medication listed for this patient.'}</span>
-            )}
+        <section className="patient-medication-section patient-medical-profile-section" data-section="medication">
+          <h4 className="patient-report-heading"><span className="patient-report-heading-icon green"><Pill size={18} /></span>{t.medicationLabel}</h4>
+          <div className="patient-medication-categories private-health-data">
+            <article className="patient-medication-category existing">
+              <strong>{t.currentMedications}</strong>
+              <p>{patient.currentMedication || t.noMedicationListed}</p>
+              <span>{t.currentMedicationDosage}: {patient.currentMedicationDosage || t.noDosageDetails}</span>
+            </article>
+            <article className="patient-medication-category prescribed">
+              <strong>{t.prescribedMedication}</strong>
+              <p>{medication || t.noMedicationListed}</p>
+              <span>{t.prescribedMedicationDosage}: {patient.medicationDosage || t.noDosageDetails}</span>
+            </article>
           </div>
-        </section>}
+        </section>
 
         <button className="export-pdf-button patient-report-export" type="button" onClick={exportPatientPdf}>
           📄 {t.exportPdf || 'Export PDF'}

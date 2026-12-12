@@ -252,8 +252,8 @@ if (editingPlanPatient) {
       <button
         className="icon-action"
         type="button"
-        aria-label={isDoctor ? t.medicationLabel || 'Medication' : t.editPlan || 'Edit exercise plan'}
-        title={isDoctor ? t.medicationLabel || 'Medication' : t.editPlan || 'Edit exercise plan'}
+        aria-label={isDoctor ? t.prescribedMedication : t.editPlan || 'Edit exercise plan'}
+        title={isDoctor ? t.prescribedMedication : t.editPlan || 'Edit exercise plan'}
         onClick={() => { setEditingPlanTab(isDoctor ? 'medication' : 'exercises'); setQuestionsOnly(false); setEditingPlanPatient(patient); }}
       >
         {isDoctor ? <Pill size={16} /> : <Dumbbell size={16} />}

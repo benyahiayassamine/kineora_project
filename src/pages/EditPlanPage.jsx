@@ -217,7 +217,7 @@ export default function EditPlanPage({
 
           <div>
             <strong>
-                <span className="sensitive-data">{patient.name}</span> — {questionsOnly ? t.patientQuestions || 'Questions' : tab === 'medication' ? t.medicationLabel || 'Medication' : t.editPlan || 'Edit plan'}
+                <span className="sensitive-data">{patient.name}</span> — {questionsOnly ? t.patientQuestions || 'Questions' : tab === 'medication' ? t.prescribedMedication : t.editPlan || 'Edit plan'}
             </strong>
             <small>
               {patient.conditionKey
@@ -355,7 +355,7 @@ export default function EditPlanPage({
           <section className="edit-plan-placeholder medication-editor-card">
             <header className="medication-editor-title">
               <span><Pill size={19} /></span>
-              <div><strong>{t.medicationLabel || t.medication || 'Medication'}</strong></div>
+              <div><strong>{t.prescribedMedication}</strong></div>
             </header>
             <div className="medication-editor-fields">
               <label><span>{t.medicationName || 'Medication name'}</span>

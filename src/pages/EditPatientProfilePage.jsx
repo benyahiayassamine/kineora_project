@@ -26,6 +26,8 @@ export default function EditPatientProfilePage({ patient, onBack, onSave }) {
     fractureDetails: patient.fractureDetails ?? '',
     fractureSurgery: patient.fractureSurgery ?? 'unknown',
     fractureOtherCare: patient.fractureOtherCare ?? '',
+    currentMedication: patient.currentMedication ?? '',
+    currentMedicationDosage: patient.currentMedicationDosage ?? '',
     medication: patient.medication ?? '',
     medicationDosage: patient.medicationDosage ?? '',
   });
@@ -50,7 +52,7 @@ export default function EditPatientProfilePage({ patient, onBack, onSave }) {
           </div>
         </header>
 
-        <section className="patient-profile-form-section">
+        <section className="patient-profile-form-section" data-section="measurements">
           <SectionTitle icon={Ruler} color="mint">{t.patientMeasurements || 'Measurements'}</SectionTitle>
           <div className="patient-profile-two-columns">
             <label>{t.heightCm || 'Height (cm)'}<input type="number" min="0" step="0.1" value={form.height} onChange={(event) => update('height', event.target.value)} /></label>
@@ -58,13 +60,7 @@ export default function EditPatientProfilePage({ patient, onBack, onSave }) {
           </div>
         </section>
 
-        <section className="patient-profile-form-section">
-          <SectionTitle icon={HeartPulse} color="violet">{t.medicalHistory || 'Medical history'}</SectionTitle>
-          <label>{t.familyHereditaryHistory || 'Hereditary diseases in the family'}<textarea rows="3" value={form.hereditaryDiseases} onChange={(event) => update('hereditaryDiseases', event.target.value)} /></label>
-          <label>{t.illnessHistory || 'History of the illness'}<textarea rows="4" value={form.illnessHistory} onChange={(event) => update('illnessHistory', event.target.value)} /></label>
-        </section>
-
-        <section className="patient-profile-form-section">
+        <section className="patient-profile-form-section" data-section="exams">
           <div className="patient-profile-section-heading"><SectionTitle icon={ScanLine} color="blue">{t.examinations || 'Examinations'}</SectionTitle><button type="button" className="patient-profile-add-row" onClick={() => update('exams', [...form.exams, emptyExam()])}><Plus size={15} /> {t.addExamination || 'Add examination'}</button></div>
           {form.exams.map((exam, index) => (
             <div className="patient-exam-editor-row" key={index}>
@@ -76,23 +72,31 @@ export default function EditPatientProfilePage({ patient, onBack, onSave }) {
           ))}
         </section>
 
-        <section className="patient-profile-form-section">
+        <section className="patient-profile-form-section" data-section="history">
+          <SectionTitle icon={HeartPulse} color="violet">{t.medicalHistory || 'Medical history'}</SectionTitle>
+          <label>{t.familyHereditaryHistory || 'Hereditary diseases in the family'}<textarea rows="3" value={form.hereditaryDiseases} onChange={(event) => update('hereditaryDiseases', event.target.value)} /></label>
+          <label>{t.illnessHistory || 'History of the illness'}<textarea rows="4" value={form.illnessHistory} onChange={(event) => update('illnessHistory', event.target.value)} /></label>
+        </section>
+
+        <section className="patient-profile-form-section" data-section="diagnoses">
           <SectionTitle icon={ClipboardList} color="rose">{t.diagnoses || 'Diagnoses'}</SectionTitle>
           <textarea rows="3" value={form.diagnoses} onChange={(event) => update('diagnoses', event.target.value)} />
           <label>{t.treatments || 'Treatments'}<textarea rows="3" value={form.treatments} onChange={(event) => update('treatments', event.target.value)} /></label>
         </section>
 
-        <section className="patient-profile-form-section">
+        <section className="patient-profile-form-section" data-section="fracture">
           <SectionTitle icon={Bone} color="violet">{t.fractureInformation || 'Fracture information'}</SectionTitle>
           <label>{t.fractureDetails || 'Fracture details'}<textarea rows="2" value={form.fractureDetails} onChange={(event) => update('fractureDetails', event.target.value)} /></label>
           <label>{t.fractureSurgery || 'Was surgery performed?'}<select value={form.fractureSurgery} onChange={(event) => update('fractureSurgery', event.target.value)}><option value="unknown">{t.notSpecified || 'Not specified'}</option><option value="yes">{t.yes || 'Yes'}</option><option value="no">{t.no || 'No'}</option></select></label>
           <label>{t.fractureOtherCare || 'Other procedures or care'}<textarea rows="2" value={form.fractureOtherCare} onChange={(event) => update('fractureOtherCare', event.target.value)} /></label>
         </section>
 
-        <section className="patient-profile-form-section">
-          <SectionTitle icon={Pill} color="mint">{t.medicationLabel || 'Medication'}</SectionTitle>
-          <label>{t.medicationName || 'Medication name'}<input value={form.medication} onChange={(event) => update('medication', event.target.value)} /></label>
-          <label>{t.dosage || 'Dosage'}<input value={form.medicationDosage} onChange={(event) => update('medicationDosage', event.target.value)} /></label>
+        <section className="patient-profile-form-section" data-section="medication">
+          <SectionTitle icon={Pill} color="mint">{t.medicationLabel}</SectionTitle>
+          <label>{t.currentMedications}<textarea rows="2" value={form.currentMedication} onChange={(event) => update('currentMedication', event.target.value)} /></label>
+          <label>{t.currentMedicationDosage}<input value={form.currentMedicationDosage} onChange={(event) => update('currentMedicationDosage', event.target.value)} /></label>
+          <label>{t.prescribedMedication}<input value={form.medication} onChange={(event) => update('medication', event.target.value)} /></label>
+          <label>{t.prescribedMedicationDosage}<input value={form.medicationDosage} onChange={(event) => update('medicationDosage', event.target.value)} /></label>
         </section>
 
         <div className="medication-editor-actions">

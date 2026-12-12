@@ -1,3 +1,4 @@
+import { settingsPageTranslations } from '../i18n/translations.js';
 import { useEffect, useState } from 'react';
 import usePreferences from '../hooks/usePreferences.js';
 import { downloadPdf } from '../utils/downloadPdf.js';
@@ -26,7 +27,8 @@ const FIELD_TRANSLATIONS = {
   statusKey: 'examinationStatus', typeKey: 'appointmentType', location: 'examLocation', date: 'date',
   time: 'time', diagnoses: 'diagnoses', treatments: 'treatments', fractureDetails: 'fractureDetails',
   fractureSurgery: 'fractureSurgery', fractureOtherCare: 'fractureOtherCare',
-  medication: 'medicationLabel', medicationDosage: 'dosage', dosage: 'dosage',
+  currentMedication: 'currentMedications', currentMedicationDosage: 'currentMedicationDosage',
+  medication: 'prescribedMedication', medicationDosage: 'prescribedMedicationDosage', dosage: 'dosage',
   title: 'title', messages: 'messages', from: 'sender', text: 'message', textKey: 'message',
   updatedAt: 'updatedAt', textScale: 'textSize', largeControls: 'largeControls', visibleFocus: 'visibleFocus',
   specialty: 'specialty', email: 'email', phone: 'phoneNumber', hospital: 'hospital', address: 'address',
@@ -53,7 +55,9 @@ function formatLocalValue(value, common, labels, depth = 0, field = '') {
     });
   }
   if (value && typeof value === 'object') {
-    return Object.entries(value).flatMap(([key, nested]) => {
+    return Object.entries(value)
+      .filter(([key]) => !/password|credential|secret/i.test(key))
+      .flatMap(([key, nested]) => {
       const label = readableKey(key, common);
       if (nested && typeof nested === 'object') {
         return [`${indent}${label}:`, ...formatLocalValue(nested, common, labels, depth + 1, key)];
@@ -147,103 +151,9 @@ function SettingsPage() {
     document.documentElement.dataset.visibleFocus = accessibility.visibleFocus ? 'true' : 'false';
   }, [accessibility]);
 
-  const content = {
-    en: {
-      title: 'Settings', subtitle: 'Personalize your workspace and make KINEORA yours.',
-      preferences: 'YOUR WORKSPACE', appearance: 'Appearance', appearanceDesc: 'Choose the visual theme that feels right for you.',
-      light: 'Light mode', lightDesc: 'A clean and bright interface.', dark: 'Dark mode', darkDesc: 'A comfortable interface for low-light environments.',
-      language: 'Language', languageDesc: 'Choose the language used throughout your workspace.',
-      active: 'Active', theme: 'Display theme', languageSetting: 'Interface language',
-      accessibility: 'Accessibility', accessibilityDesc: 'Adjust the interface to make it more comfortable to use.',
-      largerText: 'Larger text', largerTextDesc: 'Increase text size across the dashboard.',
-      textSize: 'Text size', normalText: 'Default', extraLargeText: 'Extra large', highContrast: 'Higher contrast', highContrastDesc: 'Make text and controls easier to distinguish.',
-      largeControls: 'Larger buttons and controls', largeControlsDesc: 'Make common buttons and controls easier to click or tap.',
-      visibleFocus: 'Keyboard focus highlight', visibleFocusDesc: 'Show a clear outline around the control selected with your keyboard.',
-      privacy: 'Privacy and data', privacyDesc: 'Understand where your clinic workspace data is stored.',
-      localDataTitle: 'Your data stays in this browser',
-      localDataDesc: 'This demo stores patient, appointment, and preference data in this browser. It is not sent to a clinic server.',
-      maskNames: 'Hide patient names', maskNamesDesc: 'Blur patient names across the dashboard when someone may see your screen.',
-      maskGuardianNames: 'Hide guardian names', maskGuardianNamesDesc: 'Blur parent and guardian names separately from patient names.',
-      maskHealthInfo: 'Hide medical information', maskHealthInfoDesc: 'Blur diagnoses and medication details on screen.',
-      privacyModeOn: 'Patient name privacy is on.', privacyModeOff: 'Patient names are visible.',
-      exportData: 'Export my local data', exported: 'Your PDF backup has been downloaded.', exportFailed: 'Could not create the PDF backup.',
-      pdfTitle: 'KINEORA local data', patientsSection: 'Patients', appointmentsSection: 'Appointments', tipsSection: 'Patient tips', doctorSection: 'Doctor profile', assistantSection: 'Assistant conversations', preferencesSection: 'Preferences', otherSection: 'Other saved data', emptyData: 'No data saved', record: 'Record', yes: 'Yes', no: 'No',
-      privacyMode: 'Patient name privacy', notifications: 'Notifications',
-      securityNote: 'Use this only on a trusted device. Signing out does not erase saved clinic data from this browser.',
-      help: 'Help and answers', helpDesc: 'Quick guidance for the main KINEORA dashboard features.',
-      faq: [
-        ['How do I update patient medication?', 'Open Patients, choose a patient, select Edit medication, then update the medication name or dosage and save.'],
-        ['What appears in the patient report?', 'The patient report shows progress, adherence, diagnosis, and the medication saved for that patient.'],
-        ['Where is my data saved?', 'This demo saves its records in your browser storage on this device. Clearing browser data can remove those records, so export a copy first if you need one.'],
-        ['How do I change the dashboard language?', 'Choose English, Français, or العربية in the Language section. Your selection applies across the dashboard.'],
-      ],
-      about: 'About KINEORA', aboutDesc: 'Doctor dashboard · Local demo edition',
-    },
-    fr: {
-      title: 'Paramètres', subtitle: 'Personnalisez votre espace de travail KINEORA.',
-      preferences: 'VOTRE ESPACE', appearance: 'Apparence', appearanceDesc: 'Choisissez le thème qui vous convient.',
-      light: 'Mode clair', lightDesc: 'Une interface lumineuse et épurée.', dark: 'Mode sombre', darkDesc: 'Une interface confortable dans un environnement sombre.',
-      language: 'Langue', languageDesc: 'Choisissez la langue de votre espace de travail.',
-      active: 'Actif', theme: 'Thème d’affichage', languageSetting: 'Langue de l’interface',
-      accessibility: 'Accessibilité', accessibilityDesc: 'Ajustez l’interface pour améliorer le confort d’utilisation.',
-      largerText: 'Texte plus grand', largerTextDesc: 'Augmenter la taille du texte dans le tableau de bord.',
-      textSize: 'Taille du texte', normalText: 'Normale', extraLargeText: 'Très grande', highContrast: 'Contraste renforcé', highContrastDesc: 'Mieux distinguer le texte et les commandes.',
-      largeControls: 'Boutons et commandes plus grands', largeControlsDesc: 'Faciliter le clic ou l’utilisation tactile des commandes courantes.',
-      visibleFocus: 'Repère de focus clavier', visibleFocusDesc: 'Afficher un contour clair autour de l’élément sélectionné au clavier.',
-      privacy: 'Confidentialité et données', privacyDesc: 'Découvrez où sont conservées les données de votre espace clinique.',
-      localDataTitle: 'Vos données restent dans ce navigateur',
-      localDataDesc: 'Cette démo conserve les données des patients, rendez-vous et préférences dans ce navigateur. Elles ne sont pas envoyées à un serveur médical.',
-      maskNames: 'Masquer les noms des patients', maskNamesDesc: 'Flouter les noms des patients dans le tableau de bord si quelqu’un peut voir votre écran.',
-      maskGuardianNames: 'Masquer les noms des accompagnants', maskGuardianNamesDesc: 'Flouter séparément les noms des parents et accompagnants.',
-      maskHealthInfo: 'Masquer les informations médicales', maskHealthInfoDesc: 'Flouter les diagnostics et médicaments à l’écran.',
-      privacyModeOn: 'La confidentialité des noms des patients est activée.', privacyModeOff: 'Les noms des patients sont visibles.',
-      exportData: 'Exporter mes données locales', exported: 'Votre sauvegarde PDF a été téléchargée.', exportFailed: 'Impossible de créer la sauvegarde PDF.',
-      pdfTitle: 'Données locales KINEORA', patientsSection: 'Patients', appointmentsSection: 'Rendez-vous', tipsSection: 'Conseils aux patients', doctorSection: 'Profil du médecin', assistantSection: 'Conversations avec l’assistant', preferencesSection: 'Préférences', otherSection: 'Autres données enregistrées', emptyData: 'Aucune donnée enregistrée', record: 'Fiche', yes: 'Oui', no: 'Non',
-      privacyMode: 'Confidentialité des noms', notifications: 'Notifications',
-      securityNote: 'Utilisez cette application uniquement sur un appareil de confiance. La déconnexion ne supprime pas les données cliniques enregistrées dans ce navigateur.',
-      help: 'Aide et réponses', helpDesc: 'Quelques conseils pour utiliser les principales fonctions de KINEORA.',
-      faq: [
-        ['Comment modifier le médicament d’un patient ?', 'Ouvrez Patients, choisissez un patient puis sélectionnez Modifier le médicament pour changer le nom ou la posologie. Enregistrez pour conserver les modifications.'],
-        ['Que contient le rapport du patient ?', 'Le rapport du patient affiche sa progression, son adhésion, son diagnostic et les médicaments enregistrés.'],
-        ['Où sont enregistrées mes données ?', 'Cette démo conserve les données dans le stockage du navigateur sur cet appareil. Effacer les données du navigateur peut les supprimer ; exportez une copie si nécessaire.'],
-        ['Comment changer la langue ?', 'Choisissez English, Français ou العربية dans la section Langue. Le choix s’applique à tout le tableau de bord.'],
-      ],
-      about: 'À propos de KINEORA', aboutDesc: 'Tableau de bord médecin · Démo locale',
-    },
-    ar: {
-      title: 'الإعدادات', subtitle: 'خصص مساحة عملك واجعل KINEORA تناسب تفضيلاتك.',
-      preferences: 'مساحة العمل', appearance: 'المظهر', appearanceDesc: 'اختر المظهر الذي يناسبك.',
-      light: 'الوضع النهاري', lightDesc: 'واجهة مشرقة ومريحة للعين.', dark: 'الوضع الليلي', darkDesc: 'واجهة مريحة في الإضاءة المنخفضة.',
-      language: 'اللغة', languageDesc: 'اختر لغة واجهة الاستخدام.',
-      active: 'مفعّل', theme: 'مظهر العرض', languageSetting: 'لغة الواجهة',
-      accessibility: 'إمكانية الوصول', accessibilityDesc: 'عدّل الواجهة لتكون أسهل وأكثر راحة في الاستخدام.',
-      largerText: 'تكبير النص', largerTextDesc: 'زيادة حجم النص في لوحة التحكم.',
-      textSize: 'حجم النص', normalText: 'عادي', extraLargeText: 'كبير جدًا', highContrast: 'تباين أعلى', highContrastDesc: 'اجعل النص والأزرار أوضح وأسهل للتمييز.',
-      largeControls: 'أزرار وعناصر تحكم أكبر', largeControlsDesc: 'اجعل الأزرار وعناصر التحكم أسهل للنقر واللمس.',
-      visibleFocus: 'إبراز التركيز بلوحة المفاتيح', visibleFocusDesc: 'أظهر إطارًا واضحًا حول العنصر المحدد بلوحة المفاتيح.',
-      privacy: 'الخصوصية والبيانات', privacyDesc: 'اعرف أين يتم حفظ بيانات مساحة العيادة.',
-      localDataTitle: 'بياناتك محفوظة في هذا المتصفح',
-      localDataDesc: 'يحفظ هذا العرض التجريبي بيانات المرضى والمواعيد والتفضيلات في المتصفح، ولا يرسلها إلى خادم العيادة.',
-      maskNames: 'إخفاء أسماء المرضى', maskNamesDesc: 'طمس أسماء المرضى في لوحة التحكم عندما يكون هناك من يستطيع رؤية الشاشة.',
-      maskGuardianNames: 'إخفاء أسماء المرافقين', maskGuardianNamesDesc: 'طمس أسماء الأولياء والمرافقين بشكل مستقل عن أسماء المرضى.',
-      maskHealthInfo: 'إخفاء المعلومات الطبية', maskHealthInfoDesc: 'طمس التشخيصات والأدوية على الشاشة.',
-      privacyModeOn: 'إخفاء أسماء المرضى مفعّل.', privacyModeOff: 'أسماء المرضى ظاهرة.',
-      exportData: 'تصدير بياناتي المحلية', exported: 'تم تنزيل النسخة الاحتياطية PDF.', exportFailed: 'تعذر إنشاء نسخة PDF.',
-      pdfTitle: 'بيانات KINEORA المحلية', patientsSection: 'المرضى', appointmentsSection: 'المواعيد', tipsSection: 'نصائح المرضى', doctorSection: 'ملف الطبيب', assistantSection: 'محادثات المساعد', preferencesSection: 'التفضيلات', otherSection: 'بيانات محفوظة أخرى', emptyData: 'لا توجد بيانات محفوظة', record: 'سجل', yes: 'نعم', no: 'لا',
-      privacyMode: 'خصوصية أسماء المرضى', notifications: 'الإشعارات',
-      securityNote: 'استخدم التطبيق على جهاز موثوق. تسجيل الخروج لا يحذف بيانات العيادة المحفوظة في هذا المتصفح.',
-      help: 'المساعدة والأسئلة', helpDesc: 'إرشادات سريعة لاستخدام أهم ميزات لوحة KINEORA.',
-      faq: [
-        ['كيف أعدّل دواء المريض؟', 'افتح صفحة المرضى واختر المريض ثم اختر تعديل الدواء لتغيير اسمه أو جرعته، وبعدها احفظ التغييرات.'],
-        ['ما المعلومات الموجودة في تقرير المريض؟', 'يعرض التقرير تقدم المريض والتزامه وتشخيصه والدواء المسجل له.'],
-        ['أين تُحفظ بياناتي؟', 'يحفظ هذا العرض التجريبي البيانات في مساحة المتصفح على هذا الجهاز. قد يؤدي مسح بيانات المتصفح إلى حذفها، لذا صدّر نسخة إذا احتجت إليها.'],
-        ['كيف أغيّر لغة لوحة التحكم؟', 'اختر English أو Français أو العربية من قسم اللغة، وسيُطبّق الاختيار على لوحة التحكم.'],
-      ],
-      about: 'حول KINEORA', aboutDesc: 'لوحة الطبيب · نسخة تجريبية محلية',
-    },
-  };
 
-  const labels = content[language] || content.en;
+
+  const labels = settingsPageTranslations[language] || settingsPageTranslations.en;
   const languages = [
     { code: 'en', name: 'English', native: 'English', short: 'EN' },
     { code: 'fr', name: 'French', native: 'Français', short: 'FR' },
